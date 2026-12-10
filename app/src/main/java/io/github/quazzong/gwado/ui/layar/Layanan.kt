@@ -182,6 +182,7 @@ fun LayarLayanan(
                     info, st, matkul[info.layanan.id], pengambil.status[info.layanan.id],
                     mengambil = pengambil.diambil == info.layanan.id,
                     onAmbil = { pengambil.ambil(info.layanan) },
+                    onMasuk = { onMasuk(info.layanan) },
                     onLupakan = { pengambil.lupakan(info.layanan) },
                     onMatikan = { dimatikan = info.layanan },
                     onMatkul = { onMatkul(info.layanan.id) },
@@ -305,6 +306,7 @@ private fun KartuLayanan(
     pesanAmbil: String?,
     mengambil: Boolean,
     onAmbil: () -> Unit,
+    onMasuk: () -> Unit,
     onLupakan: () -> Unit,
     onMatikan: () -> Unit,
     onMatkul: () -> Unit,
@@ -378,7 +380,7 @@ private fun KartuLayanan(
                     // Login Moodle membuka layar Masuk yang melebar dari tombol ini.
                     TombolPlum(
                         if (moodle) "Login" else "Beri izin lagi",
-                        onAmbil,
+                        if (moodle) onMasuk else onAmbil,
                         if (moodle) Modifier.asalTombol("layar-masuk-${info.layanan.id}") else Modifier,
                     )
                 }

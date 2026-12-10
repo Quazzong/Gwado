@@ -261,23 +261,23 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
 
     private suspend fun satuIsi(l: Layanan, bolehLogin: Boolean): String {
         ditahan.remove(l.id)
+        val situs = l.situs
+        if (situs != null) {
+            val token = brankas.baca(l.id)
+            if (token == null) {
+                return if (bolehLogin) mulaiLogin(l, situs) else "Perlu login: tekan Login di kartu ${l.label}"
+            }
+            tertahan(l.id, catatan.baca(l.id), Instant.now(), manual = true)?.let { return pesanTertahan(l, it) }
+            val adaSemester = Gudang.pakai(activity) { it.semesterTersimpan() } != null
+            return if (adaSemester) ambilDanSimpan(l) { ambilMoodle(situs, token, Instant.now()) } else TUNGGU_SEMESTER
+        }
         tertahan(l.id, catatan.baca(l.id), Instant.now(), manual = true)?.let { return pesanTertahan(l, it) }
         val adaSemester = Gudang.pakai(activity) { it.semesterTersimpan() } != null
-        val situs = l.situs
-        if (situs == null) {
-            status[l.id] = "Meminta izin Google…"
-            val akses = tokenGoogle()
-            prefs.edit().putBoolean(KUNCI_IZIN_GOOGLE, true).apply()
-            if (!adaSemester) return TUNGGU_SEMESTER
-            return ambilDanSimpan(l) { ambilClassroom(akses, Instant.now()) }
-        }
-        val token = brankas.baca(l.id)
-        return when {
-            token != null && adaSemester -> ambilDanSimpan(l) { ambilMoodle(situs, token, Instant.now()) }
-            token != null -> TUNGGU_SEMESTER
-            bolehLogin -> mulaiLogin(l, situs)
-            else -> "Perlu login: tekan Login di kartu ${l.label}"
-        }
+        status[l.id] = "Meminta izin Google…"
+        val akses = tokenGoogle()
+        prefs.edit().putBoolean(KUNCI_IZIN_GOOGLE, true).apply()
+        if (!adaSemester) return TUNGGU_SEMESTER
+        return ambilDanSimpan(l) { ambilClassroom(akses, Instant.now()) }
     }
 
     private fun mulaiLogin(l: Layanan, situs: String): String {
