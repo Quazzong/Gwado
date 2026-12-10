@@ -34,7 +34,9 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Layanan yang didukung. situs null = Classroom (token dari layar izin Google, bukan login SSO).
@@ -201,22 +203,26 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
             is HasilLogin.Gagal -> status[l.id] = "Login gagal: ${h.alasan}"
             is HasilLogin.Berhasil -> {
                 prefs.edit().remove("passport").remove("login_sumber").apply()   // passport sekali pakai
-                pesan = try {
-                    brankas.simpan(l.id, h.token)
-                    ""
-                } catch (e: Exception) {
-                    "Token ${l.label} tidak bisa disimpan (${e.javaClass.simpleName}); dipakai sekali saja."
-                }
-                loginBerhasil = l.id to ++nomorLogin
-                luncurkan {
-                    status[l.id] = aman {
-                        if (Gudang.pakai(activity) { it.semesterTersimpan() } == null) {
-                            TUNGGU_SEMESTER
-                        } else {
-                            ambilDanSimpan(l) { ambilMoodle(situs, h.token, Instant.now()) }
-                        }
+                activity.lifecycleScope.launch {
+                    pesan = try {
+                        withContext(Dispatchers.IO) { brankas.simpan(l.id, h.token) }
+                        ""
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        "Token ${l.label} tidak bisa disimpan (${e.javaClass.simpleName}); dipakai sekali saja."
                     }
-                    onBerubah()
+                    loginBerhasil = l.id to ++nomorLogin
+                    luncurkan {
+                        status[l.id] = aman {
+                            if (Gudang.pakai(activity) { it.semesterTersimpan() } == null) {
+                                TUNGGU_SEMESTER
+                            } else {
+                                ambilDanSimpan(l) { ambilMoodle(situs, h.token, Instant.now()) }
+                            }
+                        }
+                        onBerubah()
+                    }
                 }
             }
         }
@@ -263,7 +269,7 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
         ditahan.remove(l.id)
         val situs = l.situs
         if (situs != null) {
-            val token = brankas.baca(l.id)
+            val token = withContext(Dispatchers.IO) { brankas.baca(l.id) }
             if (token == null) {
                 return if (bolehLogin) mulaiLogin(l, situs) else "Perlu login: tekan Login di kartu ${l.label}"
             }

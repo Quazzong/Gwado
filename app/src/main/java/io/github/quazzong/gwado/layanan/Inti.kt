@@ -62,9 +62,11 @@ internal suspend fun daftarTersambung(
     prefs: SharedPreferences,
 ): List<InfoLayanan> {
     val baris = Gudang.pakai(context) { it.sumberTerakhir() }.associateBy { it.id }
-    return DAFTAR_LAYANAN.mapNotNull { l ->
-        baris[l.id]?.let { b -> InfoLayanan(l, b, adaAkses(l, brankas, prefs)) }
-    }.filter { it.baris.status != null || it.adaToken }
+    return withContext(Dispatchers.IO) {
+        DAFTAR_LAYANAN.mapNotNull { l ->
+            baris[l.id]?.let { b -> InfoLayanan(l, b, adaAkses(l, brankas, prefs)) }
+        }.filter { it.baris.status != null || it.adaToken }
+    }
 }
 
 internal fun permintaanIzin(): AuthorizationRequest =

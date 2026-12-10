@@ -27,6 +27,8 @@ import io.github.quazzong.gwado.widget.perbaruiWidget
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val NAMA_KERJA = "ambil_otomatis"
 private const val TAG = "Gwado"
@@ -83,7 +85,7 @@ internal suspend fun ambilOtomatis(context: Context, sekarang: Instant): List<St
             when {
                 !perluAmbil(info.baris.selesai?.let(::dariDb), sekarang) -> "belum waktunya"
                 situs != null -> {
-                    val token = brankas.baca(l.id)
+                    val token = withContext(Dispatchers.IO) { brankas.baca(l.id) }
                     if (token == null) {
                         "perlu login"
                     } else {
