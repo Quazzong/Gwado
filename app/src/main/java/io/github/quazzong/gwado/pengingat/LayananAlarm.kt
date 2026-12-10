@@ -21,9 +21,19 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.Log
 import android.view.Display
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import io.github.quazzong.gwado.R
 import java.time.Duration
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 /** Notifikasi alarm yang sedang berdering punya ID sendiri, di luar notifikasi panel. */
 private const val ID_BERDERING = 2
@@ -59,13 +69,27 @@ class LayananAlarm : Service() {
     private var volumeAwal = -1
     private var sekarang: IsiNotif? = null
     private val penunda = Handler(Looper.getMainLooper())
+    private val cakupan = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val kunciDering = Any()
+    private var dihancurkan = false
+    private var muatDering: Job? = null
+    private var tombolTerpasang = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val isi = intent?.let(IsiNotif::dariIntent)
         if (isi == null) {
-            stopSelf()
+            if (sekarang == null) {
+                buatKanal(this)
+                val notif = NotificationCompat.Builder(this, kanal(Jenis.ALARM))
+                    .setSmallIcon(R.drawable.ikon_notif)
+                    .setContentTitle("Gwado")
+                    .setSilent(true)
+                    .build()
+                startForeground(ID_BERDERING, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+                stopSelf(startId)
+            }
             return START_NOT_STICKY
         }
         sekarang?.let(::kePanel)                       // alarm sebelumnya masih berdering
@@ -87,17 +111,41 @@ class LayananAlarm : Service() {
     }
 
     private fun mulaiBunyi() {
-        if (dering == null) {
-            nyalakanLayar()
+        nyalakanLayar()
+        if (!tombolTerpasang) {
             volumeAwal = getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM)
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            dering = RingtoneManager.getRingtone(this, uri)?.apply {
-                audioAttributes = SUARA_ALARM
-                isLooping = true
-                play()
-            }
             dengarTombol()
+        }
+        val perluDering = synchronized(kunciDering) { dering == null && !dihancurkan }
+        if (perluDering && muatDering?.isActive != true) {
+            muatDering = cakupan.launch {
+                try {
+                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
+                    val r = RingtoneManager.getRingtone(this@LayananAlarm, uri)?.apply {
+                        audioAttributes = SUARA_ALARM
+                        isLooping = true
+                    } ?: return@launch
+                    val bolehPutar = synchronized(kunciDering) {
+                        if (dihancurkan) {
+                            false
+                        } else {
+                            dering = r
+                            true
+                        }
+                    }
+                    if (bolehPutar) {
+                        r.play()
+                        if (synchronized(kunciDering) { dihancurkan }) r.stop()
+                    } else {
+                        r.stop()
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w("Gwado", "Nada dering gagal: ${e.javaClass.simpleName}")
+                }
+            }
         }
         if (getar == null) {
             @Suppress("DEPRECATION")
@@ -115,10 +163,11 @@ class LayananAlarm : Service() {
     @Suppress("DEPRECATION")
     private fun nyalakanLayar() {
         val pm = getSystemService(PowerManager::class.java)
-        layar = pm.newWakeLock(
+        val wl = layar ?: pm.newWakeLock(
             PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
             "gwado:alarm",
-        ).apply { acquire(LAMA_BERDERING.toMillis() + 5_000) }
+        ).apply { setReferenceCounted(false) }.also { layar = it }
+        wl.acquire(LAMA_BERDERING.toMillis() + 5_000)
     }
 
     /**
@@ -129,6 +178,7 @@ class LayananAlarm : Service() {
      * beberapa detik). Layar yang belum menyala saat dering mulai tidak dihitung.
      */
     private fun dengarTombol() {
+        lepasTombol()
         sesi = MediaSession(this, "GwadoAlarm").apply {
             // Tanpa callback, sesi membuang tekanan tombol volume sebelum sampai ke VolumeProvider.
             setCallback(object : MediaSession.Callback() {}, Handler(Looper.getMainLooper()))
@@ -159,6 +209,17 @@ class LayananAlarm : Service() {
             override fun onDisplayAdded(displayId: Int) = Unit
             override fun onDisplayRemoved(displayId: Int) = Unit
         }.also { dm.registerDisplayListener(it, Handler(Looper.getMainLooper())) }
+        tombolTerpasang = true
+    }
+
+    private fun lepasTombol() {
+        penerima?.let { runCatching { unregisterReceiver(it) } }
+        penerima = null
+        pengamatLayar?.let { getSystemService(DisplayManager::class.java).unregisterDisplayListener(it) }
+        pengamatLayar = null
+        sesi?.release()
+        sesi = null
+        tombolTerpasang = false
     }
 
     private fun matikan() {
@@ -181,14 +242,15 @@ class LayananAlarm : Service() {
 
     override fun onDestroy() {
         penunda.removeCallbacksAndMessages(null)
-        penerima?.let(::unregisterReceiver)
-        penerima = null
-        pengamatLayar?.let { getSystemService(DisplayManager::class.java).unregisterDisplayListener(it) }
-        pengamatLayar = null
-        sesi?.release()
-        sesi = null
-        dering?.stop()
-        dering = null
+        val hentikanDering = synchronized(kunciDering) {
+            dihancurkan = true
+            dering.also { dering = null }
+        }
+        muatDering?.cancel()
+        muatDering = null
+        cakupan.cancel()
+        lepasTombol()
+        hentikanDering?.stop()
         getar?.cancel()
         getar = null
         layar?.takeIf { it.isHeld }?.release()

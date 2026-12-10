@@ -48,7 +48,7 @@ private const val KANAL_ALARM_LAMA = "pengingat_alarm"
  * Kanal alarm tanpa suara: dering dan getarnya diputar [LayananAlarm], supaya tetap
  * berbunyi walau HP dalam mode senyap.
  */
-private fun kanal(j: Jenis) = if (j == Jenis.ALARM) "pengingat_alarm_dering" else "pengingat_${j.kode}"
+internal fun kanal(j: Jenis) = if (j == Jenis.ALARM) "pengingat_alarm_dering" else "pengingat_${j.kode}"
 
 /** Pengecekan pengingat tidak boleh berjalan bersamaan (penanda terkirim bisa tertimpa). */
 private val giliran = Mutex()
@@ -87,7 +87,7 @@ internal fun bolehNotif(context: Context): Boolean =
         PackageManager.PERMISSION_GRANTED
 
 /** Buat kanal yang belum ada; kanal yang sudah ada tidak diubah (pilihan pengguna tetap). */
-private fun buatKanal(context: Context) {
+internal fun buatKanal(context: Context) {
     val nm = context.getSystemService(NotificationManager::class.java)
     nm.deleteNotificationChannel(KANAL_ALARM_LAMA)
     val alarm = NotificationChannel(kanal(Jenis.ALARM), "3 jam sebelum deadline", NotificationManager.IMPORTANCE_HIGH).apply {
