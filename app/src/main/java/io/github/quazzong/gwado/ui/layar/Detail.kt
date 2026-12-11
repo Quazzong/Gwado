@@ -160,7 +160,8 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
     var letup by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
     var konfirmasi by remember { mutableStateOf(false) }
-    var galatHapus by remember { mutableStateOf(false) }
+    var galatHapus by remember { mutableStateOf<String?>(null) }
+    var galatTandai by remember { mutableStateOf<String?>(null) }
     // Isi yang sudah dimuat sebelum layar dibuka (praMuatDetail) langsung tampil di frame pertama,
     // supaya kepala detail sudah ada saat kartu terbang ke tempatnya.
     val awal = remember(id) { PRAMUAT.remove(id) ?: Keadaan.Memuat }
@@ -239,14 +240,19 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
                         Gudang.pakai(konteks) { it.hapusManual(id) }
                         onBerubah()
                         onKembali()
+                    } catch (e: CancellationException) {
+                        throw e
                     } catch (e: TugasGalat) {
-                        galatHapus = true
+                        galatHapus = e.message?.replaceFirstChar { it.uppercase() }?.let { "$it." }
+                            ?: "Tugas belum bisa dihapus."
+                    } catch (e: Exception) {
+                        galatHapus = "Tugas tidak bisa dihapus (${e.javaClass.simpleName}). Coba lagi."
                     }
                 }
             },
             onTutup = {
                 konfirmasi = false
-                galatHapus = false
+                galatHapus = null
             },
         )
         when (val k = keadaan) {
@@ -269,6 +275,7 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
                     Box(Modifier.isiLayar(4)) { PanelRiwayat(k.isi.riwayat) }
                     Spacer(Modifier.height(Jarak.s8))
                 }
+                galatTandai?.let { Pita(it, Modifier.padding(horizontal = Jarak.tepiLayar), merah = true) }
                 Row(
                     Modifier.isiLayar(5).fillMaxWidth().padding(Jarak.tepiLayar),
                     horizontalArrangement = Arrangement.spacedBy(Jarak.s8),
@@ -278,12 +285,17 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
                     val ubah: () -> Unit = {
                         if (!sibuk) {
                             sibuk = true
+                            galatTandai = null
                             cakupan.launch {
                                 try {
                                     Gudang.pakai(konteks) { it.tandai(id, !selesai, Instant.now()) }
                                     if (!selesai) letup++
                                     versi++
                                     onBerubah()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    galatTandai = "Status tugas tidak bisa diubah (${e.javaClass.simpleName}). Coba lagi."
                                 } finally {
                                     sibuk = false
                                 }
@@ -316,7 +328,7 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
 @Composable
 private fun HapusDialog(
     konfirmasi: Boolean,
-    galat: Boolean,
+    galat: String?,
     onHapus: () -> Unit,
     onTutup: () -> Unit,
 ) {
@@ -331,11 +343,11 @@ private fun HapusDialog(
             dismissButton = { TextButton(onTutup, colors = warna) { Text("Batal") } },
         )
     }
-    if (galat) {
+    if (galat != null) {
         AlertDialog(
             onDismissRequest = onTutup,
             title = { Text("Belum bisa dihapus", style = Huruf.judulBagian) },
-            text = { Text("Ada tugas lain yang ditandai sebagai duplikat tugas ini.", style = Huruf.isi) },
+            text = { Text(galat, style = Huruf.isi) },
             confirmButton = { TextButton(onTutup, colors = warna) { Text("Oke") } },
         )
     }

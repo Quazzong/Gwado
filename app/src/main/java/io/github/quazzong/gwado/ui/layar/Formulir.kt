@@ -83,6 +83,7 @@ private val BULAN = listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu
 private val GALAT = mapOf(
     "judul" to "Judul belum diisi. Tulis nama tugasnya dulu.",
     "kode_mk" to "Mata kuliah ini tidak dikenal lagi. Pilih ulang dari daftar.",
+    "muat" to "Data tugas tidak bisa dimuat. Coba lagi.",
     "umum" to "Tugas tidak bisa disimpan. Coba lagi.",
 )
 
@@ -126,20 +127,27 @@ fun LayarFormulir(id: String?, onKembali: () -> Unit, onTersimpan: () -> Unit) {
     }
     LaunchedEffect(id) {
         if (id != null && !dimuat) {
-            Gudang.pakai(konteks) { it.ambilTugas(id) }?.let { t ->
-                judul = t.judul
-                catatan = t.deskripsi.orEmpty()
-                kode = t.kodeMkManual
-                tanpa = t.deadline == null
-                t.deadline?.let { deadlineMs = dariDb(it).toEpochMilli() }
+            try {
+                Gudang.pakai(konteks) { it.ambilTugas(id) }?.let { t ->
+                    judul = t.judul
+                    catatan = t.deskripsi.orEmpty()
+                    kode = t.kodeMkManual
+                    tanpa = t.deadline == null
+                    t.deadline?.let { deadlineMs = dariDb(it).toEpochMilli() }
+                }
+                dimuat = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                galat = "muat"
             }
-            dimuat = true
         }
     }
 
     val simpan: () -> Unit = {
         when {
             sibuk -> Unit
+            id != null && !dimuat -> galat = "muat"
             judul.isBlank() -> galat = "judul"
             else -> {
                 sibuk = true
@@ -234,7 +242,7 @@ fun LayarFormulir(id: String?, onKembali: () -> Unit, onTersimpan: () -> Unit) {
                     LabelIsian("Catatan", opsional = true)
                     IsianTeks(catatan, { catatan = it }, petunjuk = "Dari grup WA kelas, dikumpulkan lewat ketua kelompok", minTinggi = 68.dp)
                 }
-                if (galat == "umum") PesanGalat(GALAT.getValue("umum"))
+                galat?.takeIf { it == "umum" || it == "muat" }?.let { PesanGalat(GALAT.getValue(it)) }
             }
             Row(Modifier.fillMaxWidth().padding(Jarak.tepiLayar)) {
                 TombolPermen("Simpan tugas", simpan, Modifier.weight(1f))
