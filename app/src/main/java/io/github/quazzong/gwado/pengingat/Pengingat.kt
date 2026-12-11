@@ -63,15 +63,15 @@ suspend fun perbaruiPengingat(context: Context, sekarang: Instant = Instant.now(
     try {
         val daftar = Gudang.pakai(context) { it.daftarTugas() }
         buatKanal(context)
-        val prefs = prefsGwado(context)
-        val tempo = jatuhTempo(daftar, sekarang, prefs.getStringSet(KUNCI_TERKIRIM, null).orEmpty())
         if (bolehNotif(context)) {
+            val prefs = prefsGwado(context)
+            val tempo = jatuhTempo(daftar, sekarang, prefs.getStringSet(KUNCI_TERKIRIM, null).orEmpty())
             for (p in tempo.tampil) {
                 if (p.jenis == Jenis.ALARM && bunyikanAlarm(context, p, sekarang)) continue
                 tampilkan(context, p, sekarang, ulang = false)
             }
+            prefs.edit().putStringSet(KUNCI_TERKIRIM, tempo.terkirim).apply()
         }
-        prefs.edit().putStringSet(KUNCI_TERKIRIM, tempo.terkirim).apply()
         rapikan(context, daftar)
         pasangAlarm(context, berikutnya(daftar, sekarang)?.waktu)
     } catch (e: CancellationException) {

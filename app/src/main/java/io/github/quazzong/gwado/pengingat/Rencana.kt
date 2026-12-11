@@ -93,16 +93,24 @@ data class Tempo(val tampil: List<Pengingat>, val terkirim: Set<String>)
 
 /**
  * Pengingat yang waktunya sudah tiba (paling lama [TOLERANSI] lalu) dan belum dikirim. Per tag
- * hanya yang terbaru, dan tenggat yang deadline-nya sudah lewat dilewati. Semua jenis yang sudah
- * tiba di tag yang ditampilkan ikut ditandai terkirim. Penanda yang waktunya lewat dari
- * toleransi dibuang, karena tidak mungkin tiba lagi.
+ * hanya yang terbaru, dan tenggat maupun tugas ringkasan pagi yang deadline-nya sudah lewat
+ * dilewati. Semua jenis yang sudah tiba di tag yang ditampilkan ikut ditandai terkirim. Penanda
+ * yang waktunya lewat dari toleransi dibuang, karena tidak mungkin tiba lagi.
  */
 fun jatuhTempo(daftar: List<BarisTugas>, sekarang: Instant, terkirim: Set<String>): Tempo {
     val batas = sekarang.minus(TOLERANSI)
     val semua = semuaPengingat(daftar)
     val tampil = semua
         .filter { it.waktu.isAfter(batas) && !it.waktu.isAfter(sekarang) && it.kunci !in terkirim }
-        .filter { p -> deadlineTag(p.tag)?.isAfter(sekarang) ?: true }
+        .mapNotNull { p ->
+            val dl = deadlineTag(p.tag)
+            if (dl != null) {
+                if (dl.isAfter(sekarang)) p else null
+            } else {
+                val masih = p.tugas.filter { dariDb(it.deadline!!).isAfter(sekarang) }
+                if (masih.isEmpty()) null else p.copy(tugas = masih)
+            }
+        }
         .groupBy { it.tag }.values.map { it.maxBy(Pengingat::waktu) }
         .sortedWith(compareBy({ it.waktu }, { it.tag }))
     val tagTampil = tampil.map { it.tag }.toSet()

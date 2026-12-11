@@ -100,6 +100,25 @@ class RencanaTest {
     }
 
     @Test
+    fun pagiMelewatiTugasYangDeadlineSudahLewat() {
+        val daftar = listOf(tugas("lewat", "2026-11-09T01:00:00Z")) // Senin 08.00 WIB
+        val tempo = jatuhTempo(daftar, t("2026-11-09T01:30:00Z"), emptySet()) // Senin 08.30 WIB
+        assertTrue(tempo.tampil.isEmpty())
+        assertTrue(tempo.terkirim.isEmpty())
+    }
+
+    @Test
+    fun pagiHanyaMenyertakanTugasYangBelumLewat() {
+        val daftar = listOf(
+            tugas("a", "2026-11-09T01:00:00Z"), // Senin 08.00 WIB
+            tugas("b", senin),                   // Senin 23.59 WIB
+        )
+        val tempo = jatuhTempo(daftar, t("2026-11-09T01:30:00Z"), emptySet()) // Senin 08.30 WIB
+        assertEquals(listOf("pagi:2026-11-09"), tempo.tampil.map { it.tag })
+        assertEquals(listOf("b"), tempo.tampil.single().tugas.map { it.id })
+    }
+
+    @Test
     fun penandaLamaDibuang() {
         val lama = setOf("h3:${t(senin).epochSecond}", "pagi:2026-11-01", "aneh")
         val tempo = jatuhTempo(emptyList(), t("2026-11-08T00:00:00Z"), lama)
