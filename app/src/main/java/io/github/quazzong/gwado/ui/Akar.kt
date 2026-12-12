@@ -258,6 +258,7 @@ fun Akar(
                 LayarNav {
                     LayarDetail(
                         k.id,
+                        versi = versi,
                         onKembali = { tutup(k) },
                         onBerubah = muatUlang,
                         onUbah = { id -> buka(Formulir(id)) },

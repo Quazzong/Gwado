@@ -79,6 +79,7 @@ import io.github.quazzong.gwado.tugas.LABEL_STATUS
 import io.github.quazzong.gwado.tugas.ambilTugas
 import io.github.quazzong.gwado.tugas.linkSumber
 import io.github.quazzong.gwado.tugas.pecahUrl
+import io.github.quazzong.gwado.tugas.pilihanMatkul
 import io.github.quazzong.gwado.tugas.riwayatTampil
 import io.github.quazzong.gwado.tugas.tandai
 import io.github.quazzong.gwado.ui.komponen.Chip
@@ -134,7 +135,10 @@ private val PRAMUAT = mutableMapOf<String, Keadaan>()
 
 private suspend fun muatKeadaan(konteks: Context, id: String): Keadaan = try {
     Gudang.pakai(konteks) { db ->
-        db.ambilTugas(id)?.let { IsiDetail(it, db.riwayatTampil(id).orEmpty(), db.domainSumber()) }
+        db.ambilTugas(id)?.let {
+            val namaMk = db.pilihanMatkul().toMap()
+            IsiDetail(it, db.riwayatTampil(id, namaMk).orEmpty(), db.domainSumber())
+        }
     }?.let { Keadaan.Ada(it) } ?: Keadaan.TidakAda
 } catch (e: CancellationException) {
     throw e
@@ -149,13 +153,13 @@ suspend fun praMuatDetail(konteks: Context, id: String) {
 
 /** Layar detail satu tugas: info, deskripsi, riwayat, centang, dan buka di situs. */
 @Composable
-fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah: (String) -> Unit) {
+fun LayarDetail(id: String, versi: Int = 0, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah: (String) -> Unit) {
     val w = GwadoTema.warna
     val konteks = LocalContext.current
     val tautan = LocalUriHandler.current
     val cakupan = rememberCoroutineScope()
     val sekarang = rememberSekarang()
-    var versi by remember { mutableIntStateOf(0) }
+    var versiLokal by remember { mutableIntStateOf(0) }
     var sibuk by remember { mutableStateOf(false) }
     var letup by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }
@@ -165,7 +169,7 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
     // Isi yang sudah dimuat sebelum layar dibuka (praMuatDetail) langsung tampil di frame pertama,
     // supaya kepala detail sudah ada saat kartu terbang ke tempatnya.
     val awal = remember(id) { PRAMUAT.remove(id) ?: Keadaan.Memuat }
-    val keadaan by produceState(awal, id, versi) { value = muatKeadaan(konteks, id) }
+    val keadaan by produceState(awal, id, versi, versiLokal) { value = muatKeadaan(konteks, id) }
 
     val terbang = LocalTerbang.current
     val dariKartu = remember(id) { terbang?.id == id }
@@ -290,7 +294,7 @@ fun LayarDetail(id: String, onKembali: () -> Unit, onBerubah: () -> Unit, onUbah
                                 try {
                                     Gudang.pakai(konteks) { it.tandai(id, !selesai, Instant.now()) }
                                     if (!selesai) letup++
-                                    versi++
+                                    versiLokal++
                                     onBerubah()
                                 } catch (e: CancellationException) {
                                     throw e
