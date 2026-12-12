@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.quazzong.gwado.ui.tema.Bentuk
 import io.github.quazzong.gwado.ui.tema.Fredoka
@@ -44,6 +45,8 @@ fun Chip(teks: String, modifier: Modifier = Modifier, jenis: JenisChip = JenisCh
             style = if (jenis == JenisChip.PUTIH) Huruf.chip.copy(fontFamily = Fredoka) else Huruf.chip,
             color = warnaTeks,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

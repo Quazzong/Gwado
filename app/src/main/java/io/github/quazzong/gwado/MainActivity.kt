@@ -184,6 +184,7 @@ class MainActivity : ComponentActivity() {
                 semester = d.semester
                 kuliah = d.kuliah
                 daftar = d.daftar
+                matkul.clear()
                 matkul.putAll(d.matkul)
                 lencanaLayanan = d.ditolak
                 tekstur = d.tekstur

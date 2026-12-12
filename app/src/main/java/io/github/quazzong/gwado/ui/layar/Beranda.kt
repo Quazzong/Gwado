@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.sp
 import io.github.quazzong.gwado.fetch.SebabTertahan
 import io.github.quazzong.gwado.layanan.DAFTAR_LAYANAN
+import io.github.quazzong.gwado.layanan.Layanan
 import io.github.quazzong.gwado.segar.StatusSumber
 import io.github.quazzong.gwado.ui.komponen.itemsTab
 import io.github.quazzong.gwado.ui.komponen.itemTab
@@ -232,10 +233,21 @@ fun Beranda(
         daftar.isEmpty() && !adaBeres -> Kosong.BELUM_TUGAS
         else -> Kosong.BERES
     }
+    val kunciDitahan = if (ditahan.isEmpty()) emptyMap() else ditahan.toMap()
+    val kiniDitahan by produceState(Instant.now(), kunciDitahan) {
+        value = Instant.now()
+        while (kunciDitahan.values.any { it.sampai.isAfter(value) }) {
+            delay(1000)
+            value = Instant.now()
+        }
+    }
+    val masihDitahan = DAFTAR_LAYANAN.mapNotNull { l ->
+        ditahan[l.id]?.takeIf { it.sampai.isAfter(kiniDitahan) }?.let { l to it }
+    }
     val adaKotak = buildSet {
         if (pitaSumber != null && stSumber.any { it.tingkat == Tingkat.MERAH }) add("gagal")
         if (pitaSumber != null && stSumber.any { it.tingkat == Tingkat.KUNING }) add("pita-sumber")
-        if (ditahan.isNotEmpty()) add("ditahan")
+        if (masihDitahan.isNotEmpty()) add("ditahan")
         if (hasilBaru != null) add("pita-ambil")
         if (kosong == Kosong.BERES) add("beres")
     }
@@ -280,9 +292,9 @@ fun Beranda(
                 }
             }
         }
-        if (ditahan.isNotEmpty()) {
+        if (masihDitahan.isNotEmpty()) {
             itemTab(key = "ditahan") {
-                Box(Modifier.munculKotak(remember { kemunculan.baru("ditahan") })) { KotakDitahan(ditahan) }
+                Box(Modifier.munculKotak(remember { kemunculan.baru("ditahan") })) { KotakDitahan(masihDitahan, kiniDitahan) }
             }
         }
         if (hasilBaru != null) {
@@ -483,16 +495,8 @@ private fun KotakGagal(
 
 /** Kotak kuning untuk layanan yang sedang ditahan, dengan hitung mundur per detik. */
 @Composable
-private fun KotakDitahan(ditahan: Map<String, Tahan>) {
+private fun KotakDitahan(masih: List<Pair<Layanan, Tahan>>, kini: Instant) {
     val w = GwadoTema.warna
-    val kini by produceState(Instant.now()) {
-        while (true) {
-            value = Instant.now()
-            delay(1000)
-        }
-    }
-    val masih = DAFTAR_LAYANAN.mapNotNull { l -> ditahan[l.id]?.takeIf { it.sampai.isAfter(kini) }?.let { l to it } }
-    if (masih.isEmpty()) return
     Kotak(Modifier.fillMaxWidth(), latar = SolidColor(w.latarMepet), bayangan = Jarak.bayanganKecil) {
       Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Stiker(Ekspresi.TIDUR, ukuran = 64.dp)
