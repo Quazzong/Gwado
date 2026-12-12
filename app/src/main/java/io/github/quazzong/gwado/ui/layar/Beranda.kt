@@ -49,6 +49,7 @@ import io.github.quazzong.gwado.segar.sumberTerakhir
 import io.github.quazzong.gwado.ui.komponen.KueTarik
 import io.github.quazzong.gwado.ui.komponen.Pita
 import io.github.quazzong.gwado.ui.komponen.TombolPermen
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
@@ -187,10 +188,18 @@ fun Beranda(
         kemunculan.siap = true
     }
     val data by produceState(kepalaTerakhir, versi) {
-        value = runCatching {
+        if (versi == 0) return@produceState
+        val baru = try {
             Gudang.pakai(konteks) { db -> DataKepala(db.kuliahMulai(), db.daftarTugas(semua = true), db.suksesTerakhir(), db.sumberTerakhir()) }
-        }.getOrNull()
-        kepalaTerakhir = value
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (baru != null) {
+            value = baru
+            kepalaTerakhir = baru
+        }
     }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     val layanan = daftar.map { it.sumber ?: "Manual" }.distinct().sortedBy { it == "Manual" }
@@ -213,9 +222,11 @@ fun Beranda(
         }
     }
     val tarik = rememberPullToRefreshState()
+    val memuat = versi == 0 || data == null
     val adaBeres = data?.semua.orEmpty().any(::beres)
     val adaLayanan = data?.sumber?.any { it.status != null } ?: true      // true selama memuat: tidak berkedip
     val kosong = when {
+        memuat -> null
         daftar.isNotEmpty() && belum.isNotEmpty() -> null
         !adaLayanan && daftar.isEmpty() && !adaBeres -> Kosong.BELUM_LAYANAN
         daftar.isEmpty() && !adaBeres -> Kosong.BELUM_TUGAS
@@ -246,7 +257,7 @@ fun Beranda(
             KepalaBeranda(
                 sekarang,
                 data?.kuliahMulai,
-                progresMinggu(data?.semua.orEmpty(), sekarang.atOffset(WIB).toLocalDate()),
+                progresMinggu(if (versi == 0) emptyList() else data?.semua.orEmpty(), sekarang.atOffset(WIB).toLocalDate()),
             )
         }
         if (pitaSumber != null) {
@@ -281,9 +292,9 @@ fun Beranda(
         }
         itemTab(key = "ubin") {
             Row(Modifier.fillMaxWidth().padding(top = Jarak.s4), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Ubin("Aktif", "${daftar.count { !beresSitus(it) }}", Modifier.weight(1f))
-                Ubin("Mendesak", "${daftar.count { mendesak(it, sekarang) }}", Modifier.weight(1f))
-                Ubin("Diambil", data?.diambil?.let { jamSingkat(it, sekarang) } ?: "—", Modifier.weight(1f))
+                Ubin("Aktif", if (versi == 0) "—" else "${daftar.count { !beresSitus(it) }}", Modifier.weight(1f))
+                Ubin("Mendesak", if (versi == 0) "—" else "${daftar.count { mendesak(it, sekarang) }}", Modifier.weight(1f))
+                Ubin("Diambil", if (versi == 0) "—" else data?.diambil?.let { jamSingkat(it, sekarang) } ?: "—", Modifier.weight(1f))
             }
         }
         if (layanan.size > 1) {
