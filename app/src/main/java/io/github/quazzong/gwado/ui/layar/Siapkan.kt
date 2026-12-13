@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -107,13 +108,21 @@ fun LayarSiapkan(
     }
     val belum = DAFTAR_LAYANAN.filter { l -> tersambung.none { it.layanan.id == l.id } }
     var mulai by rememberSaveable { mutableStateOf(false) }
+    var tungguNomor by remember { mutableIntStateOf(-1) }
     var kurang by remember { mutableStateOf<String?>(null) }
     var lembar by remember { mutableStateOf(false) }
     var izinGoogle by remember { mutableStateOf<Layanan?>(null) }
 
     if (mulai) {
-        LaunchedEffect(pengambil.sibuk) {
-            if (!pengambil.sibuk) onSelesai()
+        LaunchedEffect(pengambil) {
+            tungguNomor = pengambil.hasilTerakhir?.nomor ?: 0
+            pengambil.ambilSemua(antre = true)
+        }
+        val selesaiNomor = pengambil.hasilTerakhir?.nomor ?: 0
+        LaunchedEffect(tungguNomor, selesaiNomor, pengambil.sibuk) {
+            if (tungguNomor >= 0 && selesaiNomor > tungguNomor && !pengambil.sibuk) {
+                onSelesai()
+            }
         }
         LayarTunggu()
         return
@@ -197,7 +206,6 @@ fun LayarSiapkan(
             kurang = kurangSiap(adaLayanan = tersambung.isNotEmpty(), adaSemester = semester != null)
             if (kurang == null) {
                 mulai = true
-                pengambil.ambilSemua()
             }
         }, Modifier.fillMaxWidth())
         kurang?.let { PesanGalat(it) }

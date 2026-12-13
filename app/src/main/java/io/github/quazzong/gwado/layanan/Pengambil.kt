@@ -105,13 +105,21 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
 
     private var nomorAmbil = 0
 
+    private val antrean = ArrayDeque<suspend () -> Unit>()
+
     private val prefs by lazy { prefsGwado(activity) }
     private val brankas by lazy { BrankasKeystore(activity) }
     private val catatan by lazy { CatatanPrefs(prefs) }
 
     private var tungguIzin: CompletableDeferred<ActivityResult>? = null
-    private val izinGoogle = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        tungguIzin?.complete(it)
+    private val izinGoogle = activity.registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { hasil ->
+        val t = tungguIzin
+        if (t != null) {
+            tungguIzin = null
+            t.complete(hasil)
+        } else {
+            tanganiIzinGoogle(hasil)
+        }
     }
 
     /** Layanan tersambung (sumber aktif yang punya token tersimpan atau sudah pernah diambil), urut daftar layanan. */
@@ -138,7 +146,7 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
     fun ambil(l: Layanan) = luncurkan { status[l.id] = aman { satu(l, bolehLogin = true) } }
 
     /** Ambil semua layanan tersambung secara berurutan. Moodle tanpa token dilewati, browser tidak dibuka. */
-    fun ambilSemua() = luncurkan {
+    fun ambilSemua(antre: Boolean = false) = luncurkan(antre = antre) {
         val siap = try {
             tersambung()
         } catch (e: CancellationException) {
@@ -213,7 +221,7 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
                         "Token ${l.label} tidak bisa disimpan (${e.javaClass.simpleName}); dipakai sekali saja."
                     }
                     loginBerhasil = l.id to ++nomorLogin
-                    luncurkan {
+                    luncurkan(antre = true) {
                         status[l.id] = aman {
                             if (Gudang.pakai(activity) { it.semesterTersimpan() } == null) {
                                 TUNGGU_SEMESTER
@@ -228,14 +236,22 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
         }
     }
 
-    /** Satu pekerjaan Ambil dalam satu waktu; ketukan saat sibuk diabaikan. */
-    private fun luncurkan(kerja: suspend () -> Unit) {
-        if (sibuk) return
+    /** Satu pekerjaan Ambil dalam satu waktu; ketukan saat sibuk diabaikan kecuali [antre] = true. */
+    private fun luncurkan(antre: Boolean = false, kerja: suspend () -> Unit) {
+        if (sibuk) {
+            if (antre) antrean.addLast(kerja)
+            return
+        }
         sibuk = true
         activity.lifecycleScope.launch {
             try {
-                kerja()
+                var kini: (suspend () -> Unit)? = kerja
+                while (kini != null) {
+                    kini()
+                    kini = antrean.removeFirstOrNull()
+                }
             } finally {
+                antrean.clear()
                 sibuk = false
             }
         }
@@ -306,7 +322,11 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
             val tunggu = CompletableDeferred<ActivityResult>()
             tungguIzin = tunggu
             izinGoogle.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-            val data = tunggu.await().data ?: throw GagalIzin("Layar izin Google ditutup tanpa jawaban")
+            val data = try {
+                tunggu.await().data
+            } finally {
+                if (tungguIzin === tunggu) tungguIzin = null
+            } ?: throw GagalIzin("Layar izin Google ditutup tanpa jawaban")
             try {
                 klien.getAuthorizationResultFromIntent(data)
             } catch (e: ApiException) {
@@ -316,6 +336,37 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
             r
         }
         return hasil.accessToken?.takeIf { it.isNotEmpty() } ?: throw GagalIzin("Tidak dapat access token Google")
+    }
+
+    /** Hasil izin Google yang datang setelah Activity dibuat ulang (mis. rotasi layar). */
+    private fun tanganiIzinGoogle(hasil: ActivityResult) {
+        val l = DAFTAR_LAYANAN.firstOrNull { it.situs == null } ?: return
+        val data = hasil.data ?: run {
+            status[l.id] = "Layar izin Google ditutup tanpa jawaban"
+            return
+        }
+        val akses = try {
+            Identity.getAuthorizationClient(activity).getAuthorizationResultFromIntent(data).accessToken
+        } catch (e: ApiException) {
+            status[l.id] = "Izin Google gagal (kode ${e.statusCode})"
+            return
+        }
+        if (akses.isNullOrEmpty()) {
+            status[l.id] = "Tidak dapat access token Google"
+            return
+        }
+        prefs.edit().putBoolean(KUNCI_IZIN_GOOGLE, true).apply()
+        luncurkan(antre = true) {
+            status[l.id] = aman {
+                Gudang.pakai(activity) { it.aturAktif(l.id, true) }
+                if (Gudang.pakai(activity) { it.semesterTersimpan() } == null) {
+                    TUNGGU_SEMESTER
+                } else {
+                    ambilDanSimpan(l) { ambilClassroom(akses, Instant.now()) }
+                }
+            }
+            onBerubah()
+        }
     }
 
     /**
