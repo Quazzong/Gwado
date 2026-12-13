@@ -4,14 +4,20 @@ import io.github.quazzong.gwado.ui.tema.bacaSkalaGerak
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -19,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import io.github.quazzong.gwado.beranda.kuliahMulai
 import io.github.quazzong.gwado.db.Gudang
@@ -55,6 +62,7 @@ import io.github.quazzong.gwado.ui.layar.LayarLayanan
 import io.github.quazzong.gwado.ui.layar.LayarMasuk
 import io.github.quazzong.gwado.ui.layar.LayarSiapkan
 import io.github.quazzong.gwado.ui.tema.GwadoTema
+import io.github.quazzong.gwado.ui.tema.Huruf
 import io.github.quazzong.gwado.widget.EKSTRA_TUGAS
 import io.github.quazzong.gwado.widget.perbaruiWidget
 import java.time.Instant
@@ -63,6 +71,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private const val TRANSPARAN = android.graphics.Color.TRANSPARENT
+private const val KUNCI_PERNAH_MINTA_NOTIF = "pernah_minta_notif"
+
+private enum class DialogNotif { ALASAN, PENGATURAN }
 
 /** Selubung bilah navigasi tiga tombol (sama dengan bawaan enableEdgeToEdge). */
 private val SELUBUNG_TERANG = android.graphics.Color.argb(0xe6, 0xFF, 0xFF, 0xFF)
@@ -90,10 +101,15 @@ class MainActivity : ComponentActivity() {
     private val pengaturWarna by lazy { PengaturWarna(prefsGwado(this).pilihanWarna()) }
     private var lencanaLayanan by mutableStateOf(false)                    // ada layanan yang menolak login/izin
     private var tampilSiapkan by mutableStateOf(false)                     // layar Siapkan Gwado menggantikan tab
+    private var dialogNotif by mutableStateOf<DialogNotif?>(null)
     private var bukaTugas by mutableStateOf<String?>(null)                 // detail yang diminta dari widget
     private val pengambil = Pengambil(this, onBerubah = { muatUlangDaftar() })
-    private val izinNotifikasi = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        lifecycleScope.launch { perbaruiPengingat(this@MainActivity) }
+    private val izinNotifikasi = registerForActivityResult(ActivityResultContracts.RequestPermission()) { diizinkan ->
+        if (diizinkan) {
+            lifecycleScope.launch { perbaruiPengingat(this@MainActivity) }
+        } else if (Build.VERSION.SDK_INT >= 33 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            dialogNotif = DialogNotif.PENGATURAN
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -145,6 +161,44 @@ class MainActivity : ComponentActivity() {
                         )
                     },
                 )
+                dialogNotif?.let { jenis ->
+                    val w = GwadoTema.warna
+                    val warna = ButtonDefaults.textButtonColors(contentColor = w.tinta)
+                    val alasan = jenis == DialogNotif.ALASAN
+                    AlertDialog(
+                        onDismissRequest = { dialogNotif = null },
+                        title = {
+                            Text(if (alasan) "Aktifkan notifikasi?" else "Notifikasi dimatikan", style = Huruf.judulBagian)
+                        },
+                        text = {
+                            Text(
+                                if (alasan) {
+                                    "Gwado butuh izin notifikasi untuk mengirim pengingat deadline dan alarm 3 jam sebelum tenggat."
+                                } else {
+                                    "Izin notifikasi ditolak permanen. Aktifkan lewat Pengaturan aplikasi agar pengingat deadline bisa muncul."
+                                },
+                                style = Huruf.isi,
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(
+                                {
+                                    dialogNotif = null
+                                    if (alasan) {
+                                        prefsGwado(this@MainActivity).edit().putBoolean(KUNCI_PERNAH_MINTA_NOTIF, true).apply()
+                                        if (Build.VERSION.SDK_INT >= 33) {
+                                            izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        }
+                                    } else {
+                                        bukaPengaturanAplikasi()
+                                    }
+                                },
+                                colors = warna,
+                            ) { Text(if (alasan) "Izinkan" else "Buka Pengaturan") }
+                        },
+                        dismissButton = { TextButton({ dialogNotif = null }, colors = warna) { Text("Nanti") } },
+                    )
+                }
                 }
             }
         }
@@ -228,11 +282,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Android 13+: minta izin notifikasi untuk pengingat deadline (sistem berhenti bertanya setelah ditolak dua kali). */
+    /** Android 13+: alur 3-state untuk izin notifikasi tanpa cache atau loop berulang. */
     private fun mintaIzinNotifikasi() {
         if (Build.VERSION.SDK_INT < 33) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
-        izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        when {
+            shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) -> {
+                dialogNotif = DialogNotif.ALASAN
+            }
+            !prefsGwado(this).getBoolean(KUNCI_PERNAH_MINTA_NOTIF, false) -> {
+                prefsGwado(this).edit().putBoolean(KUNCI_PERNAH_MINTA_NOTIF, true).apply()
+                izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private fun bukaPengaturanAplikasi() {
+        runCatching {
+            startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                },
+            )
+        }
     }
 
     /** Simpan tebakan semester apa adanya (tombol Sudah benar). */
@@ -252,11 +324,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         intentMasuk(intent)
     }
 
     private fun intentMasuk(intent: Intent?) {
-        intent?.getStringExtra(EKSTRA_TUGAS)?.let { bukaTugas = it }
+        intent?.getStringExtra(EKSTRA_TUGAS)?.takeIf { it.isNotBlank() }?.let { bukaTugas = it }
         val data = intent?.data ?: return
         if (data.scheme == "moodlemobile") pengambil.tangani(data.toString())
     }
