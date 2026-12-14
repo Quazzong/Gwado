@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,10 +102,10 @@ fun BagianWarna() {
     val pengatur = LocalPengaturWarna.current
     val p = pengatur.pilihan
     val konteks = LocalContext.current
-    val cakupan = rememberCoroutineScope()
+    val app = konteks.applicationContext
     val simpan: () -> Unit = {
-        prefsGwado(konteks).simpanPilihanWarna(pengatur.pilihan)
-        cakupan.launch { perbaruiWidget(konteks) }
+        prefsGwado(app).simpanPilihanWarna(pengatur.pilihan)
+        cakupanPengaturan.launch { perbaruiWidget(app) }
     }
     /** Ganti pilihan; [tetap] = langsung disimpan (ketukan), tidak untuk geseran yang masih berjalan. */
     val ganti: (PilihanWarna, Boolean) -> Unit = { baru, tetap ->
@@ -431,6 +430,7 @@ private fun KotakPekatTerang(lch: Lch, onUbah: (Double, Double) -> Unit) {
         Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
     }
     fun keNilai(o: Offset, lebar: Float, tinggi: Float) {
+        if (lebar <= 0f || tinggi <= 0f) return
         val fx = (o.x / lebar).coerceIn(0f, 1f)
         val fy = (o.y / tinggi).coerceIn(0f, 1f)
         ubah(fx * 0.25, TERANG_MAKS - fy * (TERANG_MAKS - 0.08))
@@ -448,7 +448,7 @@ private fun KotakPekatTerang(lch: Lch, onUbah: (Double, Double) -> Unit) {
             },
     ) {
         val b = 3.dp.toPx()
-        val ukuran = IntSize((size.width - b).toInt(), (size.height - b).toInt())
+        val ukuran = IntSize((size.width - b).toInt().coerceAtLeast(1), (size.height - b).toInt().coerceAtLeast(1))
         val sudut = CornerRadius(12.dp.toPx())
         translate(b, b) { drawRoundRect(w.bayangan, size = Size(ukuran.width.toFloat(), ukuran.height.toFloat()), cornerRadius = sudut) }
         val tepi = Path().apply { addRoundRect(RoundRect(0f, 0f, ukuran.width.toFloat(), ukuran.height.toFloat(), sudut)) }

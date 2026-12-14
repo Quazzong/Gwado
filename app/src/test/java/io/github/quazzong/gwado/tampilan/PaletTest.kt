@@ -98,4 +98,11 @@ class PaletTest {
         assertEquals(w.l, balik.l, 1e-3); assertEquals(w.c, balik.c, 1e-4); assertEquals(w.h, balik.h, 0.1)
         assertEquals(null, dariKodeLch("a,b"))
     }
+
+    @Test
+    fun dariKodeLchMenolakNaNDanInfinity() {
+        for (rusak in listOf("NaN,0.1,100", "0.5,Infinity,100", "0.5,0.1,-Infinity", "0.5,0.1,NaN")) {
+            assertEquals(rusak, null, dariKodeLch(rusak))
+        }
+    }
 }

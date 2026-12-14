@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
@@ -49,7 +48,13 @@ import io.github.quazzong.gwado.ui.tema.Huruf
 import io.github.quazzong.gwado.ui.tema.Jarak
 import io.github.quazzong.gwado.ui.tema.LocalPilihanTema
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+
+/** Scope berumur aplikasi agar simpan tekstur/widget tidak terbatalkan saat pengguna cepat kembali. */
+internal val cakupanPengaturan = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /**
  * Pengaturan tampilan: tekstur latar sebagai tiga ubin pratinjau dan pilihan tema
@@ -60,17 +65,17 @@ import kotlinx.coroutines.launch
 fun LayarPengaturan(onKembali: () -> Unit, onBerubah: () -> Unit) {
     val w = GwadoTema.warna
     val konteks = LocalContext.current
-    val cakupan = rememberCoroutineScope()
+    val app = konteks.applicationContext
     val dipilih = LocalTekstur.current
     val temaDipilih = LocalPilihanTema.current
     val pilihTema: (Tema) -> Unit = { t ->
-        prefsGwado(konteks).simpanTema(t)
+        prefsGwado(app).simpanTema(t)
         onBerubah()
     }
     val pilih: (Tekstur) -> Unit = { t ->
-        cakupan.launch {
+        cakupanPengaturan.launch {
             try {
-                Gudang.pakai(konteks) { it.simpanTekstur(t) }
+                Gudang.pakai(app) { it.simpanTekstur(t) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {

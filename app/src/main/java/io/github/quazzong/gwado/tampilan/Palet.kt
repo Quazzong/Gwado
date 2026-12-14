@@ -415,7 +415,7 @@ fun dariKodeKelompok(teks: String?): Map<String, Int> {
 fun kodeLch(w: Lch): String = "%.3f,%.4f,%.1f".format(java.util.Locale.ROOT, w.l, w.c, w.h)
 
 fun dariKodeLch(teks: String?): Lch? {
-    val b = teks?.split(",")?.mapNotNull { it.trim().toDoubleOrNull() } ?: return null
+    val b = teks?.split(",")?.mapNotNull { it.trim().toDoubleOrNull()?.takeIf(Double::isFinite) } ?: return null
     if (b.size != 3) return null
     return Lch(b[0].coerceIn(0.0, 1.0), b[1].coerceIn(0.0, 0.4), ((b[2] % 360) + 360) % 360)
 }
