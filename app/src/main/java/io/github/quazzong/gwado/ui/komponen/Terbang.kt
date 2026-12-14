@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -428,8 +429,20 @@ internal fun KartuTerbang(
 @Composable
 fun Modifier.asalTombol(kunci: Any): Modifier {
     val t = LocalTerbang.current ?: return this
+    val milik = remember(kunci) { arrayOfNulls<LayoutCoordinates>(1) }
+    DisposableEffect(t, kunci) {
+        onDispose {
+            if (t.letakTombol[kunci] === milik[0]) {
+                t.letakTombol.remove(kunci)
+            }
+            milik[0] = null
+        }
+    }
     return this
-        .onPlaced { t.letakTombol[kunci] = it }
+        .onPlaced {
+            milik[0] = it
+            t.letakTombol[kunci] = it
+        }
         .graphicsLayer { alpha = if (t.aktifTombol && t.kunciTombol == kunci) 0f else 1f }
 }
 
