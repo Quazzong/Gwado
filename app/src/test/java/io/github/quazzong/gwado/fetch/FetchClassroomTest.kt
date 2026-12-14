@@ -3,6 +3,8 @@ package io.github.quazzong.gwado.fetch
 import io.github.quazzong.gwado.sumber.Classroom
 import io.github.quazzong.gwado.sumber.Kontrak
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -17,6 +19,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,7 +28,7 @@ class FetchClassroomTest {
     private val g = Kontrak.muat("golden/fetch/classroom.json")
     private val akses = g.getValue("akses").jsonPrimitive.content      // karangan
 
-    private fun hasil(panggil: () -> Unit): JsonObject = try {
+    private suspend fun hasil(panggil: suspend () -> Unit): JsonObject = try {
         panggil()
         buildJsonObject { put("ok", true) }
     } catch (e: FetchError) {
@@ -40,7 +43,7 @@ class FetchClassroomTest {
     }
 
     @Test
-    fun daftarBerhalaman() {
+    fun daftarBerhalaman() = runBlocking {
         g.getValue("daftar").jsonArray.forEachIndexed { i, el ->
             val c = el.jsonObject
             val sisa = ArrayDeque<JsonElement>(c.getValue("halaman").jsonArray)
@@ -68,7 +71,7 @@ class FetchClassroomTest {
     }
 
     @Test
-    fun klasifikasiHttp() {
+    fun klasifikasiHttp() = runBlocking {
         for (el in g.getValue("http").jsonArray) {
             val c = el.jsonObject
             val kode = c.getValue("kode").jsonPrimitive.int
@@ -90,5 +93,22 @@ class FetchClassroomTest {
                 Classroom.perluDetail(kelas, sekarang),
             )
         }
+    }
+
+    @Test
+    fun jsonArrayAtauTanpaIdJadiFetchError() {
+        val klienArray = KlienGoogle(akses) { _, _, _ -> JsonArray(emptyList()) }
+        val e1 = assertThrows(FetchError::class.java) {
+            runBlocking { klienArray.daftar("courses", "courses") }
+        }
+        assertEquals("lain", e1.jenis)
+
+        val tanpaId = Json.parseToJsonElement("""{"courses": [{"name": "Kelas Uji", "updateTime": "2026-10-19T05:00:00Z"}]}""")
+        val e2 = assertThrows(FetchError::class.java) {
+            runBlocking {
+                ambilClassroom(akses, Instant.parse("2026-10-19T05:00:00Z")) { _, _, _ -> tanpaId }
+            }
+        }
+        assertEquals("lain", e2.jenis)
     }
 }

@@ -89,7 +89,7 @@ internal suspend fun ambilDanCatat(
     catatan: CatatanSukses,
     brankas: BrankasToken,
     manual: Boolean,
-    jalankan: () -> HasilSumber,
+    jalankan: suspend () -> HasilSumber,
 ): HasilJob.Tertahan? {
     val mulai = Instant.now()
     val isi = try {

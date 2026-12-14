@@ -6,6 +6,7 @@ import java.net.URLDecoder
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -43,7 +44,7 @@ private class GooglePalsu(val kelasGagal: String? = null, val kodeGagal: Int = 4
     val diminta = mutableListOf<String>()
     private val halaman = listOf(JsonArray(KURSUS.take(2)), JsonArray(KURSUS.drop(2)))
 
-    override fun invoke(url: String, data: ByteArray?, headers: Map<String, String>): JsonElement {
+    override suspend fun invoke(url: String, data: ByteArray?, headers: Map<String, String>): JsonElement {
         assertNull("Classroom harus GET", data)
         assertEquals(mapOf("Authorization" to "Bearer $AKSES_PALSU"), headers)
         assertFalse("akses tidak boleh di URL", AKSES_PALSU in url)
@@ -70,7 +71,7 @@ class AmbilClassroomTest {
     private val semuaMasuk = KURSUS.mapNotNull { waktuKelas(it) }.minOrNull() ?: Instant.parse("2026-10-19T05:00:00Z")
 
     @Test
-    fun utuhSamaDenganGoldenParser() {
+    fun utuhSamaDenganGoldenParser() = runBlocking {
         val palsu = GooglePalsu()
         val hasil = ambilClassroom(AKSES_PALSU, semuaMasuk, palsu)
 
@@ -88,7 +89,7 @@ class AmbilClassroomTest {
     }
 
     @Test
-    fun hanyaKelasDalamJendela() {
+    fun hanyaKelasDalamJendela() = runBlocking {
         val akhir = KURSUS.mapNotNull { waktuKelas(it) }.max()
         val sekarang = akhir.plus(Duration.ofDays(366))
         val palsu = GooglePalsu()
@@ -104,7 +105,7 @@ class AmbilClassroomTest {
     fun satuKelasGagalSeluruhRunGagal() {
         val id = KURSUS.first().getValue("id").jsonPrimitive.content
         val e = assertThrows(FetchError::class.java) {
-            ambilClassroom(AKSES_PALSU, semuaMasuk, GooglePalsu(kelasGagal = id))
+            runBlocking { ambilClassroom(AKSES_PALSU, semuaMasuk, GooglePalsu(kelasGagal = id)) }
         }
         assertEquals("lain", e.jenis)
     }
@@ -113,7 +114,7 @@ class AmbilClassroomTest {
     fun aksesDitolak401() {
         val id = KURSUS.first().getValue("id").jsonPrimitive.content
         val e = assertThrows(FetchError::class.java) {
-            ambilClassroom(AKSES_PALSU, semuaMasuk, GooglePalsu(kelasGagal = id, kodeGagal = 401))
+            runBlocking { ambilClassroom(AKSES_PALSU, semuaMasuk, GooglePalsu(kelasGagal = id, kodeGagal = 401)) }
         }
         assertEquals("token_ditolak", e.jenis)
     }

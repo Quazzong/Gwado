@@ -2,6 +2,7 @@ package io.github.quazzong.gwado.fetch
 
 import io.github.quazzong.gwado.sumber.HasilSumber
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,13 +21,13 @@ class PenahanManualTest {
         }
     }
 
-    private fun jalankan(manual: Boolean, sekarang: Instant, sumber: String = "brone"): Pair<HasilJob, Boolean> {
+    private fun jalankan(manual: Boolean, sekarang: Instant, sumber: String = "brone"): Pair<HasilJob, Boolean> = runBlocking {
         var dihubungi = false
         val h = job(sumber, CatatanPalsu(statusSukses), { sekarang }, manual) {
             dihubungi = true
             HasilSumber(emptyList(), emptyList())
         }
-        return h to dihubungi
+        h to dihubungi
     }
 
     @Test
@@ -66,7 +67,7 @@ class PenahanManualTest {
     }
 
     @Test
-    fun manualSuksesTetapDicatatUntukPenjadwal() {
+    fun manualSuksesTetapDicatatUntukPenjadwal() = runBlocking {
         val catatan = CatatanPalsu(null)
         val sekarang = Instant.parse("2026-10-21T05:00:00Z")
         job("eling", catatan, { sekarang }, manual = true) { HasilSumber(emptyList(), emptyList()) }

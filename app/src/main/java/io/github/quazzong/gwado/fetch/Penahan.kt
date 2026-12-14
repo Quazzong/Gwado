@@ -87,12 +87,12 @@ fun tertahan(sumber: String, statusTeks: String?, sekarang: Instant, manual: Boo
  * job() di fetch.py: tertahan → situs tidak dihubungi. Gagal (FetchError) diteruskan dan tidak
  * dicatat, jadi bisa langsung dicoba lagi. Waktu sukses dicatat setelah run sukses, manual maupun otomatis.
  */
-fun job(
+suspend fun job(
     sumber: String,
     catatan: CatatanSukses,
     jam: () -> Instant = { Instant.now() },
     manual: Boolean = false,
-    jalankan: () -> HasilSumber,
+    jalankan: suspend () -> HasilSumber,
 ): HasilJob {
     tertahan(sumber, catatan.baca(sumber), jam(), manual)?.let { return it }
     val hasil = jalankan()

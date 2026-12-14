@@ -48,6 +48,7 @@ import io.github.quazzong.gwado.ui.tema.GwadoTema
 import io.github.quazzong.gwado.ui.tema.Huruf
 import io.github.quazzong.gwado.ui.tema.Jarak
 import io.github.quazzong.gwado.ui.tema.LocalPilihanTema
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -68,7 +69,13 @@ fun LayarPengaturan(onKembali: () -> Unit, onBerubah: () -> Unit) {
     }
     val pilih: (Tekstur) -> Unit = { t ->
         cakupan.launch {
-            runCatching { Gudang.pakai(konteks) { it.simpanTekstur(t) } }
+            try {
+                Gudang.pakai(konteks) { it.simpanTekstur(t) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // gagal simpan: muat ulang akan mengembalikan nilai tersimpan
+            }
             onBerubah()
         }
     }

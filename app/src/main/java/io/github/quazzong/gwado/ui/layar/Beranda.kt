@@ -391,7 +391,13 @@ fun Beranda(
                             menghilang = menghilang + id
                             delay(Gerak.ms(Gerak.PUDAR).toLong())
                         }
-                        runCatching { Gudang.pakai(konteks) { it.tandaiSemua(id, Instant.now()) } }
+                        try {
+                            Gudang.pakai(konteks) { it.tandaiSemua(id, Instant.now()) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // dibiarkan agar muat ulang menyinkronkan status sebenarnya
+                        }
                         onBerubah()
                     }
                 }, colors = warna) { Text("Centang semua") }

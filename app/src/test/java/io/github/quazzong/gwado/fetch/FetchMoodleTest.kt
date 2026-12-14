@@ -3,6 +3,8 @@ package io.github.quazzong.gwado.fetch
 import io.github.quazzong.gwado.sumber.Kontrak
 import io.github.quazzong.gwado.sumber.Moodle
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -16,6 +18,7 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 /** Kontrak golden/fetch/moodle.json. */
@@ -32,7 +35,7 @@ class FetchMoodleTest {
     }
 
     /** Sama dengan _hasil di skrip golden: {"ok": true} atau {"jenis", "pesan"}. */
-    private fun hasil(panggil: () -> Unit): JsonObject = try {
+    private suspend fun hasil(panggil: suspend () -> Unit): JsonObject = try {
         panggil()
         buildJsonObject { put("ok", true) }
     } catch (e: FetchError) {
@@ -48,7 +51,7 @@ class FetchMoodleTest {
     }
 
     @Test
-    fun parameterUrlDanBadan() {
+    fun parameterUrlDanBadan() = runBlocking {
         g.getValue("param").jsonArray.forEachIndexed { i, el ->
             val c = el.jsonObject
             val masukan = c.getValue("masukan").jsonArray.map {
@@ -73,7 +76,7 @@ class FetchMoodleTest {
     }
 
     @Test
-    fun klasifikasiJawabanMoodle() {
+    fun klasifikasiJawabanMoodle() = runBlocking {
         g.getValue("jawaban").jsonArray.forEachIndexed { i, el ->
             val c = el.jsonObject
             val j = c.getValue("jawaban")
@@ -83,7 +86,7 @@ class FetchMoodleTest {
     }
 
     @Test
-    fun klasifikasiHttp() {
+    fun klasifikasiHttp() = runBlocking {
         g.getValue("http").jsonArray.forEachIndexed { i, el ->
             val c = el.jsonObject
             val kode = c.getValue("kode").jsonPrimitive.int
@@ -105,5 +108,23 @@ class FetchMoodleTest {
                 Moodle.perluDetail(due, sekarang),
             )
         }
+    }
+
+    @Test
+    fun jsonArrayAtauTanpaIdJadiFetchError() {
+        val e1 = assertThrows(FetchError::class.java) {
+            runBlocking {
+                ambilMoodle(situs, token, Instant.parse("2026-10-19T05:00:00Z")) { _, _, _ -> JsonArray(emptyList()) }
+            }
+        }
+        assertEquals("lain", e1.jenis)
+
+        val tanpaId = Json.parseToJsonElement("""{"courses": [{"fullname": "IF101 Uji"}]}""")
+        val e2 = assertThrows(FetchError::class.java) {
+            runBlocking {
+                ambilMoodle(situs, token, Instant.parse("2026-10-19T05:00:00Z")) { _, _, _ -> tanpaId }
+            }
+        }
+        assertEquals("lain", e2.jenis)
     }
 }

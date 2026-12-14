@@ -391,7 +391,7 @@ class Pengambil(private val activity: ComponentActivity, private val onBerubah: 
     }
 
     /** Fetch, Isi, ingest. Teks kosong kalau run tercatat; selain itu alasan situs tidak dihubungi. */
-    private suspend fun ambilDanSimpan(l: Layanan, jalankan: () -> HasilSumber): String {
+    private suspend fun ambilDanSimpan(l: Layanan, jalankan: suspend () -> HasilSumber): String {
         status[l.id] = "Mengambil dari ${l.label}…"
         ambilDanCatat(activity, l, catatan, brankas, manual = true, jalankan = jalankan)
             ?.let { return pesanTertahan(l, it) }                       // situs tidak dihubungi: tidak ada run

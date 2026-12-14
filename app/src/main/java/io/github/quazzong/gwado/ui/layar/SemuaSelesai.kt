@@ -38,6 +38,7 @@ import io.github.quazzong.gwado.ui.tema.GwadoTema
 import io.github.quazzong.gwado.ui.tema.Huruf
 import io.github.quazzong.gwado.ui.tema.Jarak
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 
 /**
  * Hasil muat terakhir, dipakai sebagai nilai awal saat layar disusun ulang (misalnya kembali dari
@@ -57,8 +58,19 @@ fun LayarSemuaSelesai(versi: Int, onBuka: (String) -> Unit, onKembali: () -> Uni
     val konteks = LocalContext.current
     val sekarang = rememberSekarang()
     val daftar by produceState(selesaiTerakhir, versi) {
-        value = runCatching { Gudang.pakai(konteks) { semuaSelesai(it.daftarTugas(semua = true)) } }.getOrDefault(emptyList())
-        selesaiTerakhir = value
+        val baru = try {
+            Gudang.pakai(konteks) { semuaSelesai(it.daftarTugas(semua = true)) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (baru != null) {
+            value = baru
+            selesaiTerakhir = baru
+        } else if (value == null) {
+            value = emptyList()
+        }
     }
     var kata by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }

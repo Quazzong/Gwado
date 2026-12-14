@@ -11,9 +11,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import kotlinx.serialization.json.putJsonArray
 
 /** _param_moodle: daftar dipecah jadi k[0], k[1], …; nilai lain jadi teks. */
@@ -34,7 +31,7 @@ private fun kodekan(s: String): String =
 class KlienMoodle(situs: String, private val token: String, private val minta: Minta) {
     val url = situs.trimEnd('/') + "/webservice/rest/server.php"
 
-    fun panggil(fungsi: String, vararg param: Pair<String, Any>): JsonElement {
+    suspend fun panggil(fungsi: String, vararg param: Pair<String, Any>): JsonElement {
         val data = listOf("wstoken" to token, "wsfunction" to fungsi, "moodlewsrestformat" to "json")
         val badan = kodekanForm(data + paramMoodle(param.toList())).toByteArray()
         val r = try {
@@ -58,27 +55,30 @@ class KlienMoodle(situs: String, private val token: String, private val minta: M
  * Butuh userid dari info situs. Gagal biasa (fungsi ditutup situs, kelas tanpa izin) hanya
  * melewatkan bagian itu; gagal jaringan dan token tetap menggagalkan pengambilan.
  */
-internal fun ambilCompletion(m: KlienMoodle): Map<Long, JsonObject> {
-    fun <T> lewatiBiasa(blok: () -> T): T? = try {
+internal suspend fun ambilCompletion(m: KlienMoodle): Map<Long, JsonObject> {
+    suspend fun <T> lewatiBiasa(blok: suspend () -> T): T? = try {
         blok()
     } catch (e: FetchError) {
         if (e.jenis != "lain") throw e
         null
     }
-    val userid = lewatiBiasa { m.panggil("core_webservice_get_site_info").jsonObject.angka("userid") }
-        ?: return emptyMap()
+    val userid = lewatiBiasa {
+        m.panggil("core_webservice_get_site_info")
+            .sebagaiObjek("core_webservice_get_site_info")
+            .angka("userid")
+    } ?: return emptyMap()
     val berjalan = lewatiBiasa {
         m.panggil(
             "core_course_get_enrolled_courses_by_timeline_classification",
             "classification" to "inprogress", "limit" to 0,
-        ).jsonObject
+        ).sebagaiObjek("core_course_get_enrolled_courses_by_timeline_classification")
     } ?: return emptyMap()
     val hasil = mutableMapOf<Long, JsonObject>()
     for (c in berjalan.daftar("courses")) {
         val id = c.angka("id") ?: continue
         lewatiBiasa {
             m.panggil("core_completion_get_activities_completion_status", "courseid" to id, "userid" to userid)
-                .jsonObject
+                .sebagaiObjek("core_completion_get_activities_completion_status")
         }?.let { hasil[id] = it }
     }
     return hasil
@@ -88,17 +88,17 @@ internal fun ambilCompletion(m: KlienMoodle): Map<Long, JsonObject> {
  * ambil_moodle (tanpa lampiran): semua kelas → assign + kuis → status assign dalam jendela →
  * tanda selesai kelas yang berjalan → normalisasi. Blokir: panggil dari Dispatchers.IO.
  */
-fun ambilMoodle(situs: String, token: String, sekarang: Instant, minta: Minta = mintaBawaan): HasilSumber {
+suspend fun ambilMoodle(situs: String, token: String, sekarang: Instant, minta: Minta = mintaBawaan): HasilSumber {
     val m = KlienMoodle(situs, token, minta)
     val coursesAll = m.panggil(
         "core_course_get_enrolled_courses_by_timeline_classification",
         "classification" to "all", "limit" to 0,
-    ).jsonObject
-    val ids = coursesAll.daftar("courses").map { it.getValue("id").jsonPrimitive.content }
+    ).sebagaiObjek("core_course_get_enrolled_courses_by_timeline_classification")
+    val ids = coursesAll.daftar("courses").map { it.teksWajib("id", "courses") }
     val (assignments, quizzes) = if (ids.isNotEmpty()) {
         Pair(
-            m.panggil("mod_assign_get_assignments", "courseids" to ids).jsonObject,
-            m.panggil("mod_quiz_get_quizzes_by_courses", "courseids" to ids).jsonObject,
+            m.panggil("mod_assign_get_assignments", "courseids" to ids).sebagaiObjek("mod_assign_get_assignments"),
+            m.panggil("mod_quiz_get_quizzes_by_courses", "courseids" to ids).sebagaiObjek("mod_quiz_get_quizzes_by_courses"),
         )
     } else {
         Pair(buildJsonObject { putJsonArray("courses") {} }, buildJsonObject { putJsonArray("quizzes") {} })
@@ -107,9 +107,10 @@ fun ambilMoodle(situs: String, token: String, sekarang: Instant, minta: Minta = 
     for (c in assignments.daftar("courses")) {
         for (a in c.daftar("assignments")) {
             if (!Moodle.perluDetail(a.angka("duedate"), sekarang)) continue
-            val id = a.getValue("id").jsonPrimitive.long
+            val id = a.angkaWajib("id", "assignments")
             try {
-                status[id] = m.panggil("mod_assign_get_submission_status", "assignid" to id).jsonObject
+                status[id] = m.panggil("mod_assign_get_submission_status", "assignid" to id)
+                    .sebagaiObjek("mod_assign_get_submission_status")
             } catch (e: FetchError) {
                 if (e.jenis != "lain") throw e
                 // status satu assign gagal: tugasnya tetap ada, hanya statusnya "tidak diketahui"

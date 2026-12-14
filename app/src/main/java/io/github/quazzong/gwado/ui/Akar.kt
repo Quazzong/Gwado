@@ -6,6 +6,7 @@ import io.github.quazzong.gwado.ui.komponen.Terbang
 import io.github.quazzong.gwado.ui.komponen.LocalTerbang
 import androidx.compose.foundation.layout.Box
 import io.github.quazzong.gwado.ui.komponen.tahanSampaiSelesai
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import io.github.quazzong.gwado.ui.layar.praMuatDetail
 import androidx.compose.ui.platform.LocalContext
@@ -174,7 +175,13 @@ fun Akar(
     val bukaDetail = { id: String ->
         terbang.siapkan(id)
         cakupan.launch {
-            runCatching { praMuatDetail(konteks, id) }
+            try {
+                praMuatDetail(konteks, id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // detail tetap memuat ulang saat dibuka
+            }
             buka(Detail(id))
         }
         Unit

@@ -3,6 +3,7 @@ package io.github.quazzong.gwado.fetch
 import io.github.quazzong.gwado.sumber.HasilSumber
 import io.github.quazzong.gwado.sumber.Kontrak
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
@@ -63,7 +64,7 @@ class PenahanTest {
     }
 
     @Test
-    fun jobUrutanPenahanDanCatatan() {
+    fun jobUrutanPenahanDanCatatan() = runBlocking {
         kasus("job").forEachIndexed { i, c ->
             val sumber = c.s("sumber")!!
             val sekarang = c.t("sekarang")

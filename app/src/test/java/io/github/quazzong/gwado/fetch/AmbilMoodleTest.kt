@@ -5,6 +5,7 @@ import io.github.quazzong.gwado.sumber.Moodle
 import java.net.URLDecoder
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -60,7 +61,7 @@ private class MoodlePalsu(
 ) : Minta {
     val panggilan = mutableListOf<Pair<String, Map<String, String>>>()
 
-    override fun invoke(url: String, data: ByteArray?, headers: Map<String, String>): JsonElement {
+    override suspend fun invoke(url: String, data: ByteArray?, headers: Map<String, String>): JsonElement {
         assertFalse("token tidak boleh di URL", TOKEN in url)
         val p = uraiForm(requireNotNull(data) { "Moodle harus POST" }.decodeToString())
         panggilan += url to p
@@ -108,7 +109,7 @@ private class MoodlePalsu(
 
 class AmbilMoodleTest {
     /** sekarang = deadline paling awal → semua assign masuk jendela → hasil harus sama dengan golden parser. */
-    private fun cekUtuh(situs: String, palsu: MoodlePalsu = MoodlePalsu(situs), golden: String = "moodle_${situs}_selesai") {
+    private suspend fun cekUtuh(situs: String, palsu: MoodlePalsu = MoodlePalsu(situs), golden: String = "moodle_${situs}_selesai") {
         val semua = assignFixture(situs)
         val awal = semua.mapNotNull { it.due() }.filter { it > 0 }.minOrNull()
         val sekarang = if (awal != null) Instant.ofEpochSecond(awal) else SEKARANG
@@ -122,12 +123,12 @@ class AmbilMoodleTest {
         assertEquals(semua.size, palsu.fungsi("mod_assign_get_submission_status").size)
     }
 
-    @Test fun utuhBroneSamaDenganGolden() = cekUtuh("brone")
+    @Test fun utuhBroneSamaDenganGolden() = runBlocking { cekUtuh("brone") }
 
-    @Test fun utuhElingSamaDenganGolden() = cekUtuh("eling")
+    @Test fun utuhElingSamaDenganGolden() = runBlocking { cekUtuh("eling") }
 
     @Test
-    fun completionHanyaKelasBerjalan() {
+    fun completionHanyaKelasBerjalan() = runBlocking {
         val palsu = MoodlePalsu("brone")
         ambilMoodle(BRONE, TOKEN, SEKARANG, palsu)
         val diminta = palsu.fungsi("core_completion_get_activities_completion_status").map { it.getValue("courseid") }
@@ -137,11 +138,12 @@ class AmbilMoodleTest {
     }
 
     @Test
-    fun completionGagalBiasaSamaDenganTanpaCompletion() =
+    fun completionGagalBiasaSamaDenganTanpaCompletion() = runBlocking {
         cekUtuh("brone", MoodlePalsu("brone", gagalCompletion = "lain"), golden = "moodle_brone")
+    }
 
     @Test
-    fun infoSitusGagalBiasaTanpaCompletion() {
+    fun infoSitusGagalBiasaTanpaCompletion() = runBlocking {
         val palsu = MoodlePalsu("brone", gagalInfo = true)
         cekUtuh("brone", palsu, golden = "moodle_brone")
         assertTrue(palsu.fungsi("core_completion_get_activities_completion_status").isEmpty())
@@ -150,13 +152,13 @@ class AmbilMoodleTest {
     @Test
     fun completionGagalJaringanMenggagalkanRun() {
         val e = assertThrows(FetchError::class.java) {
-            ambilMoodle(BRONE, TOKEN, SEKARANG, MoodlePalsu("brone", gagalCompletion = "jaringan"))
+            runBlocking { ambilMoodle(BRONE, TOKEN, SEKARANG, MoodlePalsu("brone", gagalCompletion = "jaringan")) }
         }
         assertEquals("jaringan", e.jenis)
     }
 
     @Test
-    fun statusHanyaDalamJendela() {
+    fun statusHanyaDalamJendela() = runBlocking {
         val semua = assignFixture("brone")
         val sekarang = Instant.ofEpochSecond(semua.mapNotNull { it.due() }.max()).plus(Duration.ofDays(31))
         val palsu = MoodlePalsu("brone")
@@ -170,7 +172,7 @@ class AmbilMoodleTest {
     }
 
     @Test
-    fun statusGagalBiasaTidakMenggagalkanRun() {
+    fun statusGagalBiasaTidakMenggagalkanRun() = runBlocking {
         val palsu = MoodlePalsu("brone", gagalStatus = "lain", gagalCompletion = "lain")
         val hasil = ambilMoodle(BRONE, TOKEN, SEKARANG, palsu)
         assertTrue(hasil.tugas.isNotEmpty())
@@ -180,7 +182,7 @@ class AmbilMoodleTest {
     @Test
     fun statusGagalJaringanMenggagalkanRun() {
         val e = assertThrows(FetchError::class.java) {
-            ambilMoodle(BRONE, TOKEN, SEKARANG, MoodlePalsu("brone", gagalStatus = "jaringan"))
+            runBlocking { ambilMoodle(BRONE, TOKEN, SEKARANG, MoodlePalsu("brone", gagalStatus = "jaringan")) }
         }
         assertEquals("jaringan", e.jenis)
     }
@@ -188,13 +190,13 @@ class AmbilMoodleTest {
     @Test
     fun tokenDitolak() {
         val e = assertThrows(FetchError::class.java) {
-            ambilMoodle(BRONE, "salah", SEKARANG, MoodlePalsu("brone"))
+            runBlocking { ambilMoodle(BRONE, "salah", SEKARANG, MoodlePalsu("brone")) }
         }
         assertEquals("token_ditolak", e.jenis)
     }
 
     @Test
-    fun tanpaKelasHanyaSatuPanggilan() {
+    fun tanpaKelasHanyaSatuPanggilan() = runBlocking {
         val palsu = MoodlePalsu("brone", tanpaKelas = true)
         val hasil = ambilMoodle(BRONE, TOKEN, SEKARANG, palsu)
         assertEquals(0, hasil.kelas.size)

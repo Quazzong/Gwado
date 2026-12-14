@@ -6,18 +6,22 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlinx.coroutines.delay
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 
 // Bagian umum pengambilan data lewat HTTP. Token tidak pernah masuk URL, log, atau pesan error.
 const val TIMEOUT = 30                 // detik
 val JEDA_ULANG = listOf(10, 20)        // detik; jeda sebelum percobaan ke-2 dan ke-3
 
 /** HTTP → JSON. data != null berarti POST. */
-typealias Minta = (url: String, data: ByteArray?, headers: Map<String, String>) -> JsonElement
+typealias Minta = suspend (url: String, data: ByteArray?, headers: Map<String, String>) -> JsonElement
 
 /** Gagal yang sudah diklasifikasikan. jenis: token_ditolak | jaringan | lain. */
 class FetchError(val jenis: String, val pesan: String) : Exception("$jenis: $pesan")
@@ -81,13 +85,25 @@ private fun bacaJson(teks: String): JsonElement? =
         null
     }
 
+/** Pastikan respons berupa objek JSON; selain itu jadikan FetchError agar tercatat di source_runs. */
+internal fun JsonElement.sebagaiObjek(konteks: String): JsonObject =
+    this as? JsonObject ?: throw FetchError("lain", "$konteks: jawaban bukan objek JSON")
+
+internal fun JsonObject.teksWajib(kunci: String, konteks: String): String =
+    (this[kunci] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotEmpty() }
+        ?: throw FetchError("lain", "$konteks: kolom '$kunci' tidak ada")
+
+internal fun JsonObject.angkaWajib(kunci: String, konteks: String): Long =
+    (this[kunci] as? JsonPrimitive)?.longOrNull
+        ?: throw FetchError("lain", "$konteks: kolom '$kunci' tidak valid")
+
 /** HTTP → JSON. Gangguan jaringan dan 5xx diulang (jeda 10 s lalu 20 s); 4xx langsung HttpGagal. */
-fun minta(
+suspend fun minta(
     url: String,
     data: ByteArray? = null,
     headers: Map<String, String> = emptyMap(),
     buka: Buka = ::bukaHttp,
-    tidur: (Int) -> Unit = { Thread.sleep(it * 1000L) },
+    tidur: suspend (Int) -> Unit = { delay(it * 1000L) },
     catat: (String) -> Unit = { Log.i("GwadoFetch", it) },    // tanpa URL maupun token
 ): JsonElement {
     val urutanJeda: List<Int?> = JEDA_ULANG + listOf(null)

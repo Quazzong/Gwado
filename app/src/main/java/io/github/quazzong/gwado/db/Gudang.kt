@@ -21,6 +21,17 @@ object Gudang {
     private fun buka(context: Context): Db {
         val file = context.getDatabasePath("gwado.db")
         file.parentFile?.mkdirs()          // folder databases/ belum ada di instalasi baru
-        return Db.buka(file.path).also { it.migrasi() }
+        val d = Db.buka(file.path)
+        try {
+            d.migrasi()
+        } catch (e: Throwable) {
+            try {
+                d.close()
+            } catch (tutup: Throwable) {
+                e.addSuppressed(tutup)
+            }
+            throw e
+        }
+        return d
     }
 }

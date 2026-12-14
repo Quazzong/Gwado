@@ -123,7 +123,13 @@ fun LayarFormulir(id: String?, onKembali: () -> Unit, onTersimpan: () -> Unit) {
     var pilihTanggal by remember { mutableStateOf(false) }
     var pilihJam by remember { mutableStateOf(false) }
     val matkul by produceState(emptyList<Pair<String, String>>()) {
-        value = runCatching { Gudang.pakai(konteks) { it.pilihanMatkul() } }.getOrDefault(emptyList())
+        value = try {
+            Gudang.pakai(konteks) { it.pilihanMatkul() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
     LaunchedEffect(id) {
         if (id != null && !dimuat) {

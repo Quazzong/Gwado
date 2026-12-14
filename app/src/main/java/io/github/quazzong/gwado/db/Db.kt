@@ -45,7 +45,11 @@ class Db(private val conn: SQLiteConnection) : AutoCloseable {
         val hasil = try {
             blok()
         } catch (e: Throwable) {
-            exec("ROLLBACK")
+            try {
+                exec("ROLLBACK")
+            } catch (rb: Throwable) {
+                e.addSuppressed(rb)
+            }
             throw e
         }
         exec("COMMIT")

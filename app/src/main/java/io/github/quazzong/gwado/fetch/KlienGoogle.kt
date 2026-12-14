@@ -9,8 +9,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 const val API_CLASSROOM = "https://classroom.googleapis.com/v1/"
 
@@ -20,7 +18,7 @@ const val API_CLASSROOM = "https://classroom.googleapis.com/v1/"
  */
 class KlienGoogle(private val akses: String, private val minta: Minta) {
     /** GET berhalaman: gabungkan isi `kunci` dari semua halaman sampai nextPageToken kosong. */
-    fun daftar(path: String, kunci: String, vararg param: Pair<String, String>): List<JsonElement> {
+    suspend fun daftar(path: String, kunci: String, vararg param: Pair<String, String>): List<JsonElement> {
         val hasil = mutableListOf<JsonElement>()
         var halaman: String? = null
         while (true) {
@@ -31,7 +29,7 @@ class KlienGoogle(private val akses: String, private val minta: Minta) {
                 if (e.kode == 401) throw FetchError("token_ditolak", "akses Google ditolak (HTTP 401)")
                 throw umum(e)
             }
-            val o = r.jsonObject
+            val o = r.sebagaiObjek(path)
             hasil += (o[kunci] as? JsonArray).orEmpty()
             halaman = (o["nextPageToken"] as? JsonPrimitive)?.contentOrNull?.ifEmpty { null } ?: return hasil
         }
@@ -42,15 +40,15 @@ class KlienGoogle(private val akses: String, private val minta: Minta) {
  * ambil_classroom (tanpa lampiran). Satu kelas gagal = seluruh run gagal: tugas yang tidak
  * terambil tidak boleh terhitung absen (lalu salah ditandai hilang). Blokir: Dispatchers.IO.
  */
-fun ambilClassroom(akses: String, sekarang: Instant, minta: Minta = mintaBawaan): HasilSumber {
+suspend fun ambilClassroom(akses: String, sekarang: Instant, minta: Minta = mintaBawaan): HasilSumber {
     val g = KlienGoogle(akses, minta)
     val kelas = g.daftar("courses", "courses", "studentId" to "me")
     val cw = mutableMapOf<String, JsonObject>()
     val sub = mutableMapOf<String, JsonObject>()
     for (k in kelas) {
-        val o = k.jsonObject
+        val o = k.sebagaiObjek("courses")
         if (!Classroom.perluDetail(o, sekarang)) continue
-        val id = o.getValue("id").jsonPrimitive.content
+        val id = o.teksWajib("id", "courses")
         cw[id] = buildJsonObject {
             put("courseWork", JsonArray(g.daftar("courses/$id/courseWork", "courseWork")))
         }
