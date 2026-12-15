@@ -8,8 +8,9 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 
 /**
  * Token gerak: durasi (ms) dan kurva yang dipakai semua komponen.
@@ -50,8 +51,7 @@ object Gerak {
      * dengan skala ini; Gwado membaginya kembali supaya gerak selalu secepat rancangan, apa pun
      * pengaturan HP. Skala 0 (animasi dimatikan) tetap dihormati: gerak langsung ke akhir.
      */
-    @Volatile
-    var skala: Float = 1f
+    var skala by mutableFloatStateOf(1f)
 
     /** Durasi/jeda [ms] yang sudah dikompensasi skala animasi sistem. */
     fun ms(ms: Int): Int = if (skala > 0f && skala != 1f) (ms / skala).roundToInt() else ms
@@ -68,9 +68,4 @@ fun <T> gtween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing =
 
 /** True kalau animasi sistem dimatikan (skala durasi animator 0): semua gerak langsung ke akhir. */
 @Composable
-fun animasiMati(): Boolean {
-    val konteks = LocalContext.current
-    return remember {
-        Settings.Global.getFloat(konteks.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
-}
+fun animasiMati(): Boolean = Gerak.skala == 0f

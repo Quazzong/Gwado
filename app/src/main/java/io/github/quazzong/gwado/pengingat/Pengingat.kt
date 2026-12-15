@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 private const val TAG_LOG = "Gwado"
 
@@ -60,24 +61,27 @@ private val giliran = Mutex()
  * menyala ulang atau aplikasi diperbarui. Gagal = diam.
  */
 suspend fun perbaruiPengingat(context: Context, sekarang: Instant = Instant.now()) = giliran.withLock {
-    try {
-        val daftar = Gudang.pakai(context) { it.daftarTugas() }
-        buatKanal(context)
-        if (bolehNotif(context)) {
-            val prefs = prefsGwado(context)
-            val tempo = jatuhTempo(daftar, sekarang, prefs.getStringSet(KUNCI_TERKIRIM, null).orEmpty())
-            for (p in tempo.tampil) {
-                if (p.jenis == Jenis.ALARM && bunyikanAlarm(context, p, sekarang)) continue
-                tampilkan(context, p, sekarang, ulang = false)
+    withContext(Dispatchers.Default) {
+        val app = context.applicationContext
+        try {
+            val daftar = Gudang.pakai(app) { it.daftarTugas() }
+            buatKanal(app)
+            if (bolehNotif(app)) {
+                val prefs = prefsGwado(app)
+                val tempo = jatuhTempo(daftar, sekarang, prefs.getStringSet(KUNCI_TERKIRIM, null).orEmpty())
+                for (p in tempo.tampil) {
+                    if (p.jenis == Jenis.ALARM && bunyikanAlarm(app, p, sekarang)) continue
+                    tampilkan(app, p, sekarang, ulang = false)
+                }
+                prefs.edit().putStringSet(KUNCI_TERKIRIM, tempo.terkirim).apply()
             }
-            prefs.edit().putStringSet(KUNCI_TERKIRIM, tempo.terkirim).apply()
+            rapikan(app, daftar)
+            pasangAlarm(app, berikutnya(daftar, sekarang)?.waktu)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG_LOG, "Pengingat gagal: ${e.javaClass.simpleName}")
         }
-        rapikan(context, daftar)
-        pasangAlarm(context, berikutnya(daftar, sekarang)?.waktu)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w(TAG_LOG, "Pengingat gagal: ${e.javaClass.simpleName}")
     }
 }
 

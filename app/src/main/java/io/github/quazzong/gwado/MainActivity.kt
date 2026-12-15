@@ -68,6 +68,7 @@ import io.github.quazzong.gwado.widget.perbaruiWidget
 import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 private const val TRANSPARAN = android.graphics.Color.TRANSPARENT
@@ -106,7 +107,7 @@ class MainActivity : ComponentActivity() {
     private val pengambil = Pengambil(this, onBerubah = { muatUlangDaftar() })
     private val izinNotifikasi = registerForActivityResult(ActivityResultContracts.RequestPermission()) { diizinkan ->
         if (diizinkan) {
-            lifecycleScope.launch { perbaruiPengingat(this@MainActivity) }
+            lifecycleScope.launch(Dispatchers.Default) { perbaruiPengingat(applicationContext) }
         } else if (Build.VERSION.SDK_INT >= 33 && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
             dialogNotif = DialogNotif.PENGATURAN
         }
@@ -244,7 +245,7 @@ class MainActivity : ComponentActivity() {
                 tekstur = d.tekstur
                 versiData++
                 perbaruiWidget(this@MainActivity)
-                perbaruiPengingat(this@MainActivity)
+                lifecycleScope.launch(Dispatchers.Default) { perbaruiPengingat(applicationContext) }
                 ""
             } catch (e: CancellationException) {
                 throw e
