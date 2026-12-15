@@ -17,7 +17,6 @@ import io.github.quazzong.gwado.ui.komponen.itemsTab
 import io.github.quazzong.gwado.ui.komponen.itemTab
 import io.github.quazzong.gwado.ui.komponen.Stiker
 import io.github.quazzong.gwado.ui.komponen.Ekspresi
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -47,6 +46,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -119,11 +119,16 @@ private fun keBulanKe(d: LocalDate) = d.year * 12 + d.monthValue - 1
 
 private fun dariBulanKe(n: Int): YearMonth = YearMonth.of(Math.floorDiv(n, 12), Math.floorMod(n, 12) + 1)
 
+private const val MAKS_CACHE_BULAN = 12
+
 /**
- * Hasil muat terakhir, dipakai sebagai nilai awal saat layar disusun ulang (misalnya kembali dari
- * detail), supaya layar langsung tampil lengkap dan tidak berkedip ke keadaan kosong.
+ * Hasil muat terakhir (LRU maks 12 bulan), dipakai sebagai nilai awal saat layar disusun ulang
+ * (misalnya kembali dari detail), supaya layar langsung tampil lengkap dan tidak berkedip kosong.
  */
-private val hariTerakhir = mutableMapOf<Int, Map<LocalDate, Hari>>()
+private val hariTerakhir = object : LinkedHashMap<Int, Map<LocalDate, Hari>>(MAKS_CACHE_BULAN, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Map<LocalDate, Hari>>?): Boolean =
+        size > MAKS_CACHE_BULAN
+}
 
 /**
  * Kalender deadline satu bulan: grid mulai Senin dengan titik status (maks. 3 per hari),
@@ -368,29 +373,33 @@ private fun SelTanggal(
         contentAlignment = Alignment.Center,
     ) {
         if (diBulan && (terpilih || hariIni)) {
-            Canvas(
-                Modifier.requiredSize(42.dp).graphicsLayer {
-                    if (terpilih) {
-                        scaleX = letup.value
-                        scaleY = letup.value
-                        rotationZ = -60f * (1f - letup.value)
+            Box(
+                Modifier
+                    .requiredSize(42.dp)
+                    .graphicsLayer {
+                        if (terpilih) {
+                            scaleX = letup.value
+                            scaleY = letup.value
+                            rotationZ = -60f * (1f - letup.value)
+                        }
                     }
-                },
-            ) {
-                val kue = pathGelombang(center, 16.dp.toPx(), 9, 0.1f)
-                val g = Jarak.garis.toPx()
-                if (terpilih) {
-                    translate(g, g) { drawPath(kue, w.bayangan) }
-                    drawPath(kue, isiKue)
-                    drawPath(kue, w.garis, style = Stroke(g))
-                } else {
-                    drawPath(kue, w.kartu)
-                    drawPath(
-                        kue, w.garis,
-                        style = Stroke(g, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.2.dp.toPx(), 2.4.dp.toPx()))),
-                    )
-                }
-            }
+                    .drawWithCache {
+                        val kue = pathGelombang(size.let { androidx.compose.ui.geometry.Offset(it.width / 2f, it.height / 2f) }, 16.dp.toPx(), 9, 0.1f)
+                        val g = Jarak.garis.toPx()
+                        val gayaSolid = Stroke(g)
+                        val gayaPutus = Stroke(g, pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.2.dp.toPx(), 2.4.dp.toPx())))
+                        onDrawBehind {
+                            if (terpilih) {
+                                translate(g, g) { drawPath(kue, w.bayangan) }
+                                drawPath(kue, isiKue)
+                                drawPath(kue, w.garis, style = gayaSolid)
+                            } else {
+                                drawPath(kue, w.kartu)
+                                drawPath(kue, w.garis, style = gayaPutus)
+                            }
+                        }
+                    },
+            )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(

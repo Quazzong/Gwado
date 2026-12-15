@@ -268,7 +268,7 @@ fun LayarFormulir(id: String?, onKembali: () -> Unit, onTersimpan: () -> Unit) {
             }
             val pilihan: List<Pair<String?, String>> = matkul + (null to "Tanpa mata kuliah")
             LazyColumn(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                items(pilihan, key = { it.first ?: "" }) { (k, nama) ->
+                items(pilihan, key = { it.first ?: "" }, contentType = { "matkul" }) { (k, nama) ->
                     val dipilih = k == kode
                     Row(
                         Modifier

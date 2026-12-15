@@ -19,7 +19,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -121,12 +121,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             val gelap = tema.gelap(isSystemInDarkTheme())
             // Ikon status bar dan navigasi mengikuti tema Gwado, bukan tema sistem.
-            DisposableEffect(gelap) {
+            SideEffect(gelap) {
                 enableEdgeToEdge(
                     statusBarStyle = SystemBarStyle.auto(TRANSPARAN, TRANSPARAN) { gelap },
                     navigationBarStyle = SystemBarStyle.auto(SELUBUNG_TERANG, SELUBUNG_GELAP) { gelap },
                 )
-                onDispose {}
             }
             GwadoTema(gelap, pengaturWarna.palet) {
                 CompositionLocalProvider(LocalTekstur provides tekstur, LocalPilihanTema provides tema, LocalPengaturWarna provides pengaturWarna) {

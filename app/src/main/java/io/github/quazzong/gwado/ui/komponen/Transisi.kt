@@ -22,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -124,6 +126,8 @@ private fun Modifier.gerakLingkup(
     tungguTata: Boolean = false,
 ): Modifier {
     val px = LocalDensity.current.density
+    val masukTerbaru by rememberUpdatedState(masuk)
+    val keluarTerbaru by rememberUpdatedState(keluar)
     val awalMasuk = remember { masuk != null && lingkup.sedangMasuk() }
     // Gerak masuk sedang berlaku: sejak awal tersusun, atau sejak tampil lagi setelah keluar.
     val masukBerlaku = remember { booleanArrayOf(awalMasuk) }
@@ -135,7 +139,7 @@ private fun Modifier.gerakLingkup(
         LaunchedEffect(Unit) {
             // Letak elemen baru diketahui setelah satu frame tata letak.
             if (tungguTata) withFrameNanos { }
-            val s = masuk!!()
+            val s = masukTerbaru?.invoke()
             if (s == null) {
                 a.snapTo(1f)                                // tanpa gerak: langsung di tempatnya
             } else {
@@ -149,7 +153,7 @@ private fun Modifier.gerakLingkup(
         snapshotFlow { lingkup.targetState }.collectLatest { st ->
             if (st == EnterExitState.PostExit) {
                 pernahKeluar[0] = true
-                val s = keluar?.invoke()
+                val s = keluarTerbaru?.invoke()
                 if (s != null) {
                     x[0] = s
                     k.animateTo(1f, gtween(s.durasi, s.tunda, s.kurva))
@@ -157,7 +161,7 @@ private fun Modifier.gerakLingkup(
             } else if (st == EnterExitState.Visible && pernahKeluar[0]) {
                 // Tampil lagi tanpa disusun ulang: mulai dari tak terlihat, lalu masuk seperti baru.
                 pernahKeluar[0] = false
-                val s = masuk?.invoke()
+                val s = masukTerbaru?.invoke()
                 if (s != null) {
                     m[0] = s
                     masukBerlaku[0] = true
@@ -253,16 +257,21 @@ fun Modifier.keluarSearah(lingkup: AnimatedVisibilityScope, arah: () -> Int): Mo
  * penuh dibuka ([terbelah]), meluncur ke tempat baru saat isi daftar berubah, dan memudar
  * masuk/keluar saat ditambah/dihapus.
  */
-fun LazyListScope.itemTab(key: Any, isi: @Composable LazyItemScope.() -> Unit) {
-    item(key = key) {
+fun LazyListScope.itemTab(key: Any, contentType: Any? = key, isi: @Composable LazyItemScope.() -> Unit) {
+    item(key = key, contentType = contentType) {
         val lingkup = this
         Box(Modifier.gerakItem(lingkup).masukTab().terbelah(key)) { lingkup.isi() }
     }
 }
 
 /** Versi banyak item dari [itemTab]. */
-fun <T> LazyListScope.itemsTab(isi: List<T>, key: (T) -> Any, konten: @Composable LazyItemScope.(T) -> Unit) {
-    items(isi, key = key) { t ->
+fun <T> LazyListScope.itemsTab(
+    isi: List<T>,
+    key: (T) -> Any,
+    contentType: (T) -> Any? = { "item" },
+    konten: @Composable LazyItemScope.(T) -> Unit,
+) {
+    items(isi, key = key, contentType = contentType) { t ->
         val lingkup = this
         Box(Modifier.gerakItem(lingkup).masukTab().terbelah(key(t))) { lingkup.konten(t) }
     }

@@ -13,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -89,37 +89,45 @@ fun TeksStiker(teks: String, modifier: Modifier = Modifier, ukuran: TextUnit = 3
 fun BatangProgres(pecahan: Float, modifier: Modifier = Modifier) {
     val w = GwadoTema.warna
     // Isi memanjang/memendek ke nilai baru (tanpa gerak saat pertama tampil).
-    val p by animateFloatAsState(pecahan.coerceIn(0f, 1f), gtween(Gerak.PINDAH, easing = Gerak.Pindah), label = "progres")
-    Canvas(
+    val p = animateFloatAsState(pecahan.coerceIn(0f, 1f), gtween(Gerak.PINDAH, easing = Gerak.Pindah), label = "progres")
+    Box(
         modifier
             .fillMaxWidth()
             .height(12.dp)
-            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(p, 0f..1f) },
-    ) {
-        val g = 2.dp.toPx()
-        val r = CornerRadius(7.dp.toPx())
-        drawRoundRect(w.ubin, cornerRadius = r)
-        val lebar = size.width * p
-        if (lebar > 0f) {
-            val langkah = 10.dp.toPx() / sqrt(2f)
-            val garisGaris = Brush.linearGradient(
-                0f to w.aksen, 0.5f to w.aksen, 0.5f to w.aksenTerang, 1f to w.aksenTerang,
-                start = Offset.Zero, end = Offset(langkah, langkah), tileMode = TileMode.Repeated,
-            )
-            clipRect(right = lebar) {
-                drawRoundRect(garisGaris, cornerRadius = r)
-                drawRect(Color.White.copy(alpha = 0.55f), topLeft = Offset(0f, g), size = Size(lebar, g))
-            }
-            if (lebar < size.width - g) drawRect(w.garis, topLeft = Offset(lebar - g / 2, 0f), size = Size(g, size.height))
-        }
-        drawRoundRect(
-            w.garis,
-            topLeft = Offset(g / 2, g / 2),
-            size = Size(size.width - g, size.height - g),
-            cornerRadius = CornerRadius(r.x - g / 2),
-            style = Stroke(g),
-        )
-    }
+            .semantics { progressBarRangeInfo = ProgressBarRangeInfo(p.value, 0f..1f) }
+            .drawWithCache {
+                val g = 2.dp.toPx()
+                val r = CornerRadius(7.dp.toPx())
+                val rGaris = CornerRadius(r.x - g / 2)
+                val posisiGaris = Offset(g / 2, g / 2)
+                val ukuranGaris = Size(size.width - g, size.height - g)
+                val gayaGaris = Stroke(g)
+                val langkah = 10.dp.toPx() / sqrt(2f)
+                val garisGaris = Brush.linearGradient(
+                    0f to w.aksen, 0.5f to w.aksen, 0.5f to w.aksenTerang, 1f to w.aksenTerang,
+                    start = Offset.Zero, end = Offset(langkah, langkah), tileMode = TileMode.Repeated,
+                )
+                val kilau = Color.White.copy(alpha = 0.55f)
+                onDrawBehind {
+                    drawRoundRect(w.ubin, cornerRadius = r)
+                    val lebar = size.width * p.value
+                    if (lebar > 0f) {
+                        clipRect(right = lebar) {
+                            drawRoundRect(garisGaris, cornerRadius = r)
+                            drawRect(kilau, topLeft = Offset(0f, g), size = Size(lebar, g))
+                        }
+                        if (lebar < size.width - g) drawRect(w.garis, topLeft = Offset(lebar - g / 2, 0f), size = Size(g, size.height))
+                    }
+                    drawRoundRect(
+                        w.garis,
+                        topLeft = posisiGaris,
+                        size = ukuranGaris,
+                        cornerRadius = rGaris,
+                        style = gayaGaris,
+                    )
+                }
+            },
+    )
 }
 
 /** Ubin statistik: label kapital kecil + angka. Angka panjang mengecil supaya muat satu baris. */

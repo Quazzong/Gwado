@@ -83,17 +83,25 @@ fun Kotak(
     peran: Role = Role.Button,
     isi: @Composable BoxScope.() -> Unit,
 ) {
-    val sumber = remember { MutableInteractionSource() }
-    val ditekan by sumber.collectIsPressedAsState()
-    val geser by animateDpAsState(
-        targetValue = if (ditekan && onClick != null) bayangan else 0.dp,
-        animationSpec = gtween(Gerak.TEKAN),
-        label = "geser",
-    )
-    val klik = if (onClick != null) {
-        Modifier.clickable(interactionSource = sumber, indication = null, role = peran, onClick = onClick)
+    val klik: Modifier
+    val geserMod: Modifier
+    if (onClick != null) {
+        val sumber = remember { MutableInteractionSource() }
+        val ditekan by sumber.collectIsPressedAsState()
+        val geser = animateDpAsState(
+            targetValue = if (ditekan) bayangan else 0.dp,
+            animationSpec = gtween(Gerak.TEKAN),
+            label = "geser",
+        )
+        klik = Modifier.clickable(interactionSource = sumber, indication = null, role = peran, onClick = onClick)
+        geserMod = Modifier.graphicsLayer {
+            val g = geser.value.toPx()
+            translationX = g
+            translationY = g
+        }
     } else {
-        Modifier
+        klik = Modifier
+        geserMod = Modifier
     }
     Box(
         modifier = modifier
@@ -108,10 +116,7 @@ fun Kotak(
                     if (b > 0f) translate(b, b) { drawPath(p, warnaBayangan) }
                 }
             }
-            .graphicsLayer {
-                translationX = geser.toPx()
-                translationY = geser.toPx()
-            }
+            .then(geserMod)
             .drawWithCache {
                 val g = Jarak.garis.toPx()
                 val luar = bentuk.pathMasuk(size, 0f, layoutDirection, this)

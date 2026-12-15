@@ -14,6 +14,30 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
+ * Isi ulang [this] dengan bentuk bergelombang r(t) = r * (1 + a * cos(n * t)), diputar -90 derajat
+ * supaya lekuk pertama ada di atas. Memakai [Path.rewind] agar buffer lama bisa dipakai ulang.
+ */
+fun Path.isiGelombang(
+    pusat: Offset,
+    r: Float,
+    n: Int,
+    a: Float,
+    putar: Float = -PI.toFloat() / 2,
+    langkah: Int = 72,
+): Path {
+    rewind()
+    for (i in 0..langkah) {
+        val t = i.toFloat() / langkah * 2 * PI.toFloat()
+        val rr = r * (1 + a * cos(n * t))
+        val x = pusat.x + rr * cos(t + putar)
+        val y = pusat.y + rr * sin(t + putar)
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+    return this
+}
+
+/**
  * Bentuk bergelombang r(t) = r * (1 + a * cos(n * t)), diputar -90 derajat
  * supaya lekuk pertama ada di atas.
  */
@@ -24,16 +48,7 @@ fun pathGelombang(
     a: Float,
     putar: Float = -PI.toFloat() / 2,
     langkah: Int = 72,
-): Path = Path().apply {
-    for (i in 0..langkah) {
-        val t = i.toFloat() / langkah * 2 * PI.toFloat()
-        val rr = r * (1 + a * cos(n * t))
-        val x = pusat.x + rr * cos(t + putar)
-        val y = pusat.y + rr * sin(t + putar)
-        if (i == 0) moveTo(x, y) else lineTo(x, y)
-    }
-    close()
-}
+): Path = Path().isiGelombang(pusat, r, n, a, putar, langkah)
 
 /** Shape dari pathGelombang, diskalakan supaya lekuk terluar menyentuh tepi kotak. */
 class BentukGelombang(private val n: Int, private val a: Float) : Shape {

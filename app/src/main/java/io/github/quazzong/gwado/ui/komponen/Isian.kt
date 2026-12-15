@@ -51,6 +51,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -163,7 +164,7 @@ fun Pemilih(
 @Composable
 fun Sakelar(nyala: Boolean, onUbah: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
     val w = GwadoTema.warna
-    val geser by animateDpAsState(if (nyala) 20.dp else 0.dp, gtween(Gerak.CEPAT), label = "sakelar")
+    val geser = animateDpAsState(if (nyala) 20.dp else 0.dp, gtween(Gerak.CEPAT), label = "sakelar")
     val bentuk = RoundedCornerShape(12.dp)
     Row(
         modifier.minimumInteractiveComponentSize().toggleable(value = nyala, role = Role.Switch, onValueChange = onUbah),
@@ -172,7 +173,7 @@ fun Sakelar(nyala: Boolean, onUbah: (Boolean) -> Unit, label: String, modifier: 
     ) {
         Text(label, style = Huruf.meta.copy(fontWeight = FontWeight.W800), color = w.tintaRedup)
         Box(Modifier.size(44.dp, 24.dp).background(if (nyala) w.aksen else w.ubin, bentuk).border(Jarak.garis, w.garis, bentuk)) {
-            Box(Modifier.offset(x = 4.dp + geser, y = 4.dp).size(16.dp).background(w.garis, CircleShape))
+            Box(Modifier.offset { IntOffset((4.dp + geser.value).roundToPx(), 4.dp.roundToPx()) }.size(16.dp).background(w.garis, CircleShape))
         }
     }
 }
