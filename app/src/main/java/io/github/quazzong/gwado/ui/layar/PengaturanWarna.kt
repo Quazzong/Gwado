@@ -24,6 +24,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -85,11 +87,24 @@ import io.github.quazzong.gwado.ui.tema.Jarak
 import io.github.quazzong.gwado.ui.tema.LocalPengaturWarna
 import io.github.quazzong.gwado.widget.perbaruiWidget
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PEKAT_MAKS = 0.2
 private const val TERANG_MIN = 0.4
 private const val TERANG_MAKS = 0.97
+private const val UKURAN_PETA = 24
+
+private fun buatPetaLch(h: Double): ImageBitmap {
+    val n = UKURAN_PETA
+    val px = IntArray(n * n) { i ->
+        val x = i % n
+        val y = i / n
+        dariLch(TERANG_MAKS - y.toDouble() / (n - 1) * (TERANG_MAKS - 0.08), x.toDouble() / (n - 1) * 0.25, h)
+    }
+    return Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
+}
 
 /**
  * Bagian Warna di Pengaturan tampilan: mode Simpel (contoh + Bebas) atau
@@ -125,10 +140,22 @@ fun BagianWarna() {
 private fun BagianSimpel(p: PilihanWarna, ganti: (PilihanWarna, Boolean) -> Unit, simpan: () -> Unit) {
     val w = GwadoTema.warna
     val pelangi = remember { Brush.sweepGradient(List(13) { Color(dariLch(0.8, 0.12, it * 30.0)) }) }
+    var drafBebas by remember(p.bebas) { mutableStateOf(p.bebas) }
+    val jalurRona = remember(drafBebas.l, drafBebas.c) {
+        List(13) { Color(dariLch(drafBebas.l, maxOf(drafBebas.c, 0.06), it * 30.0)) }
+    }
+    val jalurPekat = remember(drafBebas.l, drafBebas.h) {
+        List(5) { Color(dariLch(drafBebas.l, it * PEKAT_MAKS / 4, drafBebas.h)) }
+    }
+    val jalurTerang = remember(drafBebas.c, drafBebas.h) {
+        List(5) { Color(dariLch(TERANG_MIN + it * (TERANG_MAKS - TERANG_MIN) / 4, drafBebas.c, drafBebas.h)) }
+    }
+    val terapkanBebas: () -> Unit = { ganti(p.copy(bebas = drafBebas), true) }
     Kotak(Modifier.fillMaxWidth(), bayangan = 0.dp, padding = PaddingValues(horizontal = 6.dp, vertical = 12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val warnaBebas = if (p.contoh == PilihanWarna.KODE_BEBAS) SolidColor(Color(dariLch(drafBebas))) else pelangi
             val semua = CONTOH_WARNA.map { Triple(it.kode, it.label, SolidColor(Color(it.benih)) as Brush) } +
-                Triple(PilihanWarna.KODE_BEBAS, "Bebas", if (p.contoh == PilihanWarna.KODE_BEBAS) SolidColor(Color(p.benih)) else pelangi)
+                Triple(PilihanWarna.KODE_BEBAS, "Bebas", warnaBebas)
             semua.chunked(5).forEach { baris ->
                 Row(Modifier.fillMaxWidth().selectableGroup()) {
                     baris.forEach { (kode, label, isi) ->
@@ -145,22 +172,22 @@ private fun BagianSimpel(p: PilihanWarna, ganti: (PilihanWarna, Boolean) -> Unit
                 }
             }
             if (p.contoh == PilihanWarna.KODE_BEBAS) {
-                val b = p.bebas
+                val b = drafBebas
                 Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     GeserWarna(
                         "Rona", "${b.h.toInt()}°", (b.h / 360).toFloat(),
-                        List(13) { Color(dariLch(b.l, maxOf(b.c, 0.06), it * 30.0)) },
-                        { ganti(p.copy(bebas = b.copy(h = it * 359.0)), false) }, simpan,
+                        jalurRona,
+                        { drafBebas = drafBebas.copy(h = it * 359.0) }, terapkanBebas,
                     )
                     GeserWarna(
                         "Kepekatan", "${(b.c / PEKAT_MAKS * 100).toInt()}%", (b.c / PEKAT_MAKS).toFloat(),
-                        List(5) { Color(dariLch(b.l, it * PEKAT_MAKS / 4, b.h)) },
-                        { ganti(p.copy(bebas = b.copy(c = it * PEKAT_MAKS)), false) }, simpan,
+                        jalurPekat,
+                        { drafBebas = drafBebas.copy(c = it * PEKAT_MAKS) }, terapkanBebas,
                     )
                     GeserWarna(
                         "Kecerahan", "${(b.l * 100).toInt()}%", ((b.l - TERANG_MIN) / (TERANG_MAKS - TERANG_MIN)).toFloat(),
-                        List(5) { Color(dariLch(TERANG_MIN + it * (TERANG_MAKS - TERANG_MIN) / 4, b.c, b.h)) },
-                        { ganti(p.copy(bebas = b.copy(l = TERANG_MIN + it * (TERANG_MAKS - TERANG_MIN))), false) }, simpan,
+                        jalurTerang,
+                        { drafBebas = drafBebas.copy(l = TERANG_MIN + it * (TERANG_MAKS - TERANG_MIN)) }, terapkanBebas,
                     )
                 }
             }
@@ -369,29 +396,49 @@ private fun BarisWarna(warna: Color, label: String, argb: Int, onKetuk: () -> Un
     }
 }
 
-/** Lembar bawah pemilih warna: kotak kepekatan × kecerahan, slider rona, kolom hex; semuanya live. */
+/** Lembar bawah pemilih warna: preview lokal live, tema global baru diterapkan saat geseran dilepas. */
 @Composable
 private fun LembarPemilihWarna(judul: String, awal: Int, onUbah: (Int) -> Unit, onTutup: () -> Unit) {
     val w = GwadoTema.warna
     var lch by remember { mutableStateOf(keLch(awal)) }
     var hex by remember { mutableStateOf("%06X".format(awal and 0xFFFFFF)) }
-    val pasang: (Lch) -> Unit = { baru ->
+    val jalurRona = remember { List(13) { Color(dariLch(0.75, 0.12, it * 30.0)) } }
+    val warnaPratinjau = remember(lch) { Color(dariLch(lch)) }
+    val ubahLokal: (Lch) -> Unit = { baru ->
         lch = baru
         val v = dariLch(baru)
         hex = "%06X".format(v and 0xFFFFFF)
-        onUbah(v)
     }
-    LembarBawah(onTutup) {
+    val terapkan: () -> Unit = { onUbah(dariLch(lch)) }
+    val tutup: () -> Unit = {
+        terapkan()
+        onTutup()
+    }
+    LembarBawah(tutup) {
         Column(
             Modifier.padding(horizontal = Jarak.tepiLayar).padding(bottom = Jarak.s16),
             verticalArrangement = Arrangement.spacedBy(Jarak.s12),
         ) {
-            Text(judul, style = Huruf.judulBagian, color = w.tinta)
-            KotakPekatTerang(lch) { c, l -> pasang(lch.copy(c = c, l = l)) }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Jarak.s8)) {
+                Text(judul, style = Huruf.judulBagian, color = w.tinta, modifier = Modifier.weight(1f))
+                Canvas(Modifier.size(28.dp)) {
+                    val b = 2.dp.toPx()
+                    val kotak = Size(size.width - b, size.height - b)
+                    val sudut = CornerRadius(8.dp.toPx())
+                    translate(b, b) { drawRoundRect(w.bayangan, size = kotak, cornerRadius = sudut) }
+                    drawRoundRect(warnaPratinjau, size = kotak, cornerRadius = sudut)
+                    drawRoundRect(w.garis, size = kotak, cornerRadius = sudut, style = Stroke(2.dp.toPx()))
+                }
+            }
+            KotakPekatTerang(
+                lch = lch,
+                onUbah = { c, l -> ubahLokal(lch.copy(c = c, l = l)) },
+                onSelesai = terapkan,
+            )
             GeserWarna(
                 "Rona", "${lch.h.toInt()}°", (lch.h / 360).toFloat(),
-                List(13) { Color(dariLch(0.75, 0.12, it * 30.0)) },
-                { pasang(lch.copy(h = it * 359.0)) }, {},
+                jalurRona,
+                { ubahLokal(lch.copy(h = it * 359.0)) }, terapkan,
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Jarak.s12)) {
                 Text("Hex #", style = Huruf.label, color = w.tintaRedup)
@@ -410,24 +457,22 @@ private fun LembarPemilihWarna(judul: String, awal: Int, onUbah: (Int) -> Unit, 
                     satuBaris = true,
                 )
             }
-            TombolPermen("Selesai", onTutup, Modifier.fillMaxWidth())
+            TombolPermen("Selesai", tutup, Modifier.fillMaxWidth())
         }
     }
 }
 
 /** Kotak dua arah: kanan = lebih pekat, atas = lebih terang, pada rona [lch].h. */
 @Composable
-private fun KotakPekatTerang(lch: Lch, onUbah: (Double, Double) -> Unit) {
+private fun KotakPekatTerang(lch: Lch, onUbah: (Double, Double) -> Unit, onSelesai: () -> Unit = {}) {
     val w = GwadoTema.warna
     val ubah by rememberUpdatedState(onUbah)
-    val n = 40
-    val gambar = remember(lch.h.toInt()) {
-        val px = IntArray(n * n) { i ->
-            val x = i % n
-            val y = i / n
-            dariLch(TERANG_MAKS - y.toDouble() / (n - 1) * (TERANG_MAKS - 0.08), x.toDouble() / (n - 1) * 0.25, lch.h)
-        }
-        Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888).asImageBitmap()
+    val selesai by rememberUpdatedState(onSelesai)
+    val rona = lch.h.toInt()
+    var gambar by remember { mutableStateOf<ImageBitmap?>(null) }
+    val tepi = remember { Path() }
+    LaunchedEffect(rona) {
+        gambar = withContext(Dispatchers.Default) { buatPetaLch(rona.toDouble()) }
     }
     fun keNilai(o: Offset, lebar: Float, tinggi: Float) {
         if (lebar <= 0f || tinggi <= 0f) return
@@ -440,9 +485,18 @@ private fun KotakPekatTerang(lch: Lch, onUbah: (Double, Double) -> Unit) {
             .fillMaxWidth()
             .height(150.dp)
             .semantics { contentDescription = "Kepekatan dan kecerahan" }
-            .pointerInput(Unit) { detectTapGestures { o -> keNilai(o, size.width.toFloat(), size.height.toFloat()) } }
             .pointerInput(Unit) {
-                detectDragGestures(onDragStart = { o -> keNilai(o, size.width.toFloat(), size.height.toFloat()) }) { perubahan, _ ->
+                detectTapGestures { o ->
+                    keNilai(o, size.width.toFloat(), size.height.toFloat())
+                    selesai()
+                }
+            }
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { o -> keNilai(o, size.width.toFloat(), size.height.toFloat()) },
+                    onDragEnd = { selesai() },
+                    onDragCancel = { selesai() },
+                ) { perubahan, _ ->
                     keNilai(perubahan.position, size.width.toFloat(), size.height.toFloat())
                 }
             },
@@ -451,8 +505,11 @@ private fun KotakPekatTerang(lch: Lch, onUbah: (Double, Double) -> Unit) {
         val ukuran = IntSize((size.width - b).toInt().coerceAtLeast(1), (size.height - b).toInt().coerceAtLeast(1))
         val sudut = CornerRadius(12.dp.toPx())
         translate(b, b) { drawRoundRect(w.bayangan, size = Size(ukuran.width.toFloat(), ukuran.height.toFloat()), cornerRadius = sudut) }
-        val tepi = Path().apply { addRoundRect(RoundRect(0f, 0f, ukuran.width.toFloat(), ukuran.height.toFloat(), sudut)) }
-        clipPath(tepi) { drawImage(gambar, dstOffset = IntOffset.Zero, dstSize = ukuran, filterQuality = FilterQuality.Low) }
+        tepi.rewind()
+        tepi.addRoundRect(RoundRect(0f, 0f, ukuran.width.toFloat(), ukuran.height.toFloat(), sudut))
+        gambar?.let { bmp ->
+            clipPath(tepi) { drawImage(bmp, dstOffset = IntOffset.Zero, dstSize = ukuran, filterQuality = FilterQuality.Low) }
+        }
         drawRoundRect(w.garis, size = Size(ukuran.width.toFloat(), ukuran.height.toFloat()), cornerRadius = sudut, style = Stroke(2.dp.toPx()))
         val x = (lch.c / 0.25).toFloat().coerceIn(0f, 1f) * ukuran.width
         val y = ((TERANG_MAKS - lch.l) / (TERANG_MAKS - 0.08)).toFloat().coerceIn(0f, 1f) * ukuran.height
