@@ -1,13 +1,16 @@
 package io.github.quazzong.gwado.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.widget.RemoteViews
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,6 +69,8 @@ import io.github.quazzong.gwado.waktu.Makna
 import io.github.quazzong.gwado.waktu.WIB
 import java.time.Instant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Extra intent dari widget: ID tugas yang detailnya dibuka. */
 const val EKSTRA_TUGAS = "io.github.quazzong.gwado.TUGAS"
@@ -124,8 +129,10 @@ private val LEBAR_DUA_KOTAK = 220.dp
 private suspend fun muatIsi(context: Context): IsiWidget? = try {
     val sekarang = Instant.now()
     Gudang.pakai(context) { db ->
-        val progres = progresMinggu(db.daftarTugas(semua = true), sekarang.atOffset(WIB).toLocalDate())
-        isiWidget(db.daftarTugas(), sekarang, db.suksesTerakhir(), maks = MAKS_BARIS, progres = progres)
+        val semua = db.daftarTugas(semua = true)
+        val progres = progresMinggu(semua, sekarang.atOffset(WIB).toLocalDate())
+        val aktif = semua.filter { it.status != "done" && it.statusSitus == "aktif" }
+        isiWidget(aktif, sekarang, db.suksesTerakhir(), maks = MAKS_BARIS, progres = progres)
     }
 } catch (e: CancellationException) {
     throw e
@@ -163,15 +170,49 @@ abstract class WidgetGwado : GlanceAppWidget() {
     internal abstract fun Isi(context: Context, isi: IsiWidget?)
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val awal = muatIsi(context)
-        val prefs = prefsGwado(context)
+        val app = context.applicationContext
+        val awal = muatIsi(app)
+        val prefs = prefsGwado(app)
+        val isiState = mutableStateOf(awal)
+        val kunciMuat = Mutex()
+        var versiDimuat = -1
+        var pertama = true
         provideContent {
             val versi = currentState(VERSI) ?: 0
-            val isi by produceState(awal, versi) { value = muatIsi(context) }
+            LaunchedEffect(versi) {
+                kunciMuat.withLock {
+                    if (pertama) {
+                        pertama = false
+                        versiDimuat = versi
+                    } else if (versi != versiDimuat) {
+                        versiDimuat = versi
+                        isiState.value = muatIsi(app)
+                    }
+                }
+            }
             // Tema dan warna dibaca ulang setiap versi naik: menggantinya di Gwado ikut memperbarui widget.
             val gaya = remember(versi) { GayaWidget(prefs.tema(), prefs.pilihanWarna().palet()) }
-            CompositionLocalProvider(LocalGaya provides gaya) { Isi(context, isi) }
+            CompositionLocalProvider(LocalGaya provides gaya) { Isi(app, isiState.value) }
         }
+    }
+
+    override fun onCompositionError(
+        context: Context,
+        glanceId: GlanceId,
+        appWidgetId: Int,
+        throwable: Throwable,
+    ) {
+        val buka = PendingIntent.getActivity(
+            context,
+            appWidgetId,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val fallback = RemoteViews(context.packageName, android.R.layout.simple_list_item_1).apply {
+            setTextViewText(android.R.id.text1, "Widget Gwado belum bisa dimuat. Ketuk untuk membuka.")
+            setOnClickPendingIntent(android.R.id.text1, buka)
+        }
+        AppWidgetManager.getInstance(context).updateAppWidget(appWidgetId, fallback)
     }
 }
 
@@ -351,7 +392,9 @@ private fun IsiTugas(context: Context, isi: IsiWidget?) {
                 Column(GlanceModifier.defaultWeight()) {
                     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         LabelTugas(isi, duaBaris = false, modifier = GlanceModifier.defaultWeight().clickable(beranda))
-                        if (pertama != null) ChipWidget(pertama.chip)
+                        if (pertama != null) {
+                            Box(GlanceModifier.clickable(bukaGwado(context, pertama.id))) { ChipWidget(pertama.chip) }
+                        }
                     }
                     Spacer(GlanceModifier.height(4.dp))
                     when {
