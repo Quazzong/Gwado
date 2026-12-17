@@ -265,11 +265,11 @@ private fun pasangAlarm(context: Context, waktu: Instant?) {
     }
 }
 
-private val AKSI_SISTEM = setOf(
-    Intent.ACTION_BOOT_COMPLETED,
-    Intent.ACTION_MY_PACKAGE_REPLACED,
-    AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED,
-)
+private val AKSI_SISTEM = buildSet {
+    add(Intent.ACTION_BOOT_COMPLETED)
+    add(Intent.ACTION_MY_PACKAGE_REPLACED)
+    if (Build.VERSION.SDK_INT >= 31) add(AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)
+}
 
 /** Action tombol Matikan di notifikasi alarm yang sedang berdering. */
 internal const val AKSI_MATIKAN = "io.github.quazzong.gwado.MATIKAN_ALARM"

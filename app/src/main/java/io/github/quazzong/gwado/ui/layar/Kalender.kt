@@ -38,6 +38,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -146,8 +148,8 @@ fun LayarKalender(
     val w = GwadoTema.warna
     val konteks = LocalContext.current
     val hariIni = sekarang.atOffset(WIB).toLocalDate()
-    var bulanKe by rememberSaveable { mutableStateOf(keBulanKe(hariIni)) }
-    var pilihHari by rememberSaveable { mutableStateOf(hariIni.toEpochDay()) }
+    var bulanKe by rememberSaveable { mutableIntStateOf(keBulanKe(hariIni)) }
+    var pilihHari by rememberSaveable { mutableLongStateOf(hariIni.toEpochDay()) }
     val bulan = dariBulanKe(bulanKe)
     val pilih = LocalDate.ofEpochDay(pilihHari)
     val indeks = remember(daftar) { daftar.associateBy { it.id } }

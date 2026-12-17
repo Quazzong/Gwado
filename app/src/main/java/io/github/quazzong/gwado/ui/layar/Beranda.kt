@@ -166,6 +166,7 @@ fun Beranda(
     sekarang: Instant,
     onBuka: (String) -> Unit,
     onTambah: () -> Unit,
+    modifier: Modifier = Modifier,
     menyegarkan: Boolean = false,
     onSegarkan: () -> Unit = {},
     hasilAmbil: HasilAmbil? = null,
@@ -173,7 +174,6 @@ fun Beranda(
     onBerubah: () -> Unit = {},
     onSemuaSelesai: () -> Unit = {},
     ditahan: Map<String, Tahan> = emptyMap(),
-    modifier: Modifier = Modifier,
 ) {
     val w = GwadoTema.warna
     val konteks = LocalContext.current

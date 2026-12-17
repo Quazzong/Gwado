@@ -532,7 +532,10 @@ private fun LayarUtama(
                         penyimpan.SaveableStateProvider(t) {
                             when (t) {
                                 Tab.TUGAS -> Beranda(
-                                    daftar, versi, sekarang, bukaDetail, tambah, menyegarkan, onSegarkan, hasilAmbil,
+                                    daftar, versi, sekarang, bukaDetail, tambah,
+                                    menyegarkan = menyegarkan,
+                                    onSegarkan = onSegarkan,
+                                    hasilAmbil = hasilAmbil,
                                     onBukaLayanan = { pilihTab(Tab.LAYANAN) },
                                     onBerubah = muatUlang,
                                     onSemuaSelesai = bukaSelesai,

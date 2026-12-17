@@ -51,7 +51,7 @@ import io.github.quazzong.gwado.ui.tema.WarnaStatus
 data class ItemTab<T>(
     val kunci: T,
     val label: String,
-    @DrawableRes val ikon: Int,
+    @param:DrawableRes val ikon: Int,
     val lencana: String? = null,
 )
 

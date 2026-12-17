@@ -30,6 +30,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -115,7 +116,7 @@ fun LayarFormulir(id: String?, onKembali: () -> Unit, onTersimpan: () -> Unit) {
     var catatan by rememberSaveable { mutableStateOf("") }
     var kode by rememberSaveable { mutableStateOf<String?>(null) }
     var tanpa by rememberSaveable { mutableStateOf(false) }
-    var deadlineMs by rememberSaveable { mutableStateOf(besokMalam()) }
+    var deadlineMs by rememberSaveable { mutableLongStateOf(besokMalam()) }
     var dimuat by rememberSaveable { mutableStateOf(id == null) }
     var galat by remember { mutableStateOf<String?>(null) }
     var sibuk by remember { mutableStateOf(false) }

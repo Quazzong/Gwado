@@ -20,8 +20,8 @@ import io.github.quazzong.gwado.tampilan.PilihanWarna
 import io.github.quazzong.gwado.tampilan.Tema
 import io.github.quazzong.gwado.tampilan.Token
 
-private val LokalWarna = staticCompositionLocalOf { WarnaTerang }
-private val LokalGelap = staticCompositionLocalOf { false }
+private val LocalWarna = staticCompositionLocalOf { WarnaTerang }
+private val LocalGelap = staticCompositionLocalOf { false }
 
 /** Pilihan tema pengguna (Ikut sistem/Terang/Gelap); disediakan MainActivity. */
 val LocalPilihanTema = staticCompositionLocalOf { Tema.BAWAAN }
@@ -42,11 +42,11 @@ val LocalPengaturWarna = staticCompositionLocalOf { PengaturWarna(PilihanWarna()
 /** Pintu baca token: `GwadoTema.warna.aksen`. */
 object GwadoTema {
     val warna: Warna
-        @Composable @ReadOnlyComposable get() = LokalWarna.current
+        @Composable @ReadOnlyComposable get() = LocalWarna.current
 
     /** Tampilan sedang gelap (dari pilihan tema, bukan selalu dari sistem). */
     val gelap: Boolean
-        @Composable @ReadOnlyComposable get() = LokalGelap.current
+        @Composable @ReadOnlyComposable get() = LocalGelap.current
 }
 
 /**
@@ -62,7 +62,7 @@ fun GwadoTema(gelap: Boolean = isSystemInDarkTheme(), palet: Pair<Token, Token>?
             else -> warnaDari(palet.first, gelap = false)
         }
     }
-    CompositionLocalProvider(LokalWarna provides warna, LokalGelap provides gelap, LocalContentColor provides warna.tinta) {
+    CompositionLocalProvider(LocalWarna provides warna, LocalGelap provides gelap, LocalContentColor provides warna.tinta) {
         MaterialTheme(colorScheme = skemaM3(warna, gelap), typography = TipografiM3, content = isi)
     }
 }
